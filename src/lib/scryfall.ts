@@ -119,6 +119,16 @@ export async function searchCardsChecked(name: string): Promise<ScryfallCard[]> 
   return data?.data?.slice(0, 8) ?? []
 }
 
+// One full Scryfall results page (up to 175 cards) plus the total match count.
+export async function searchCardsPage(query: string, page: number): Promise<{ cards: ScryfallCard[]; total: number }> {
+  const url = `${BASE}/cards/search?` + new URLSearchParams({ q: query, order: 'edhrec', page: String(page) })
+  const res = await fetch(url, { headers: HEADERS })
+  if (res.status === 429) throw new ScryfallRateLimitError()
+  if (!res.ok) return { cards: [], total: 0 }
+  const data = await res.json()
+  return { cards: data?.data ?? [], total: data?.total_cards ?? 0 }
+}
+
 export async function searchCards(name: string): Promise<ScryfallCard[]> {
   try {
     return await searchCardsChecked(name)
