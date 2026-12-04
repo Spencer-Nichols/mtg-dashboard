@@ -1,11 +1,19 @@
 import { createMcpHandler } from 'mcp-handler'
 import { z } from 'zod'
-import { ScryfallRateLimitError, searchCardsChecked } from '@/lib/scryfall'
-import { BULK_LOOKUP_MAX, compactCard, curate, lookupManyCards, lookupPublicCard } from '@/lib/public-card'
+import { ScryfallRateLimitError, searchCardsPage, type ScryfallCard } from '@/lib/scryfall'
+import { BULK_LOOKUP_MAX, compactCard, lookupManyCards, lookupPublicCard } from '@/lib/public-card'
 
 export const dynamic = 'force-dynamic'
 
-const MAX_SEARCH_RESULTS = 8
+// Scryfall serves 175 cards per page, so 25 splits each one into exactly 7 of ours
+const SEARCH_PAGE_SIZE = 25
+const SCRYFALL_PAGE_SIZE = 175
+const OUR_PAGES_PER_SCRYFALL_PAGE = SCRYFALL_PAGE_SIZE / SEARCH_PAGE_SIZE
+
+function searchResultCard(card: ScryfallCard) {
+  const price = card.prices.usd ?? card.prices.usd_foil
+  return price ? `${compactCard(card)}\nPrice: $${price}` : compactCard(card)
+}
 
 function text(value: unknown) {
   return { content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }] }
@@ -69,17 +77,29 @@ const handler = createMcpHandler(server => {
     'search_cards',
     {
       title: 'Search cards',
-      description: `Search Magic: The Gathering cards with Scryfall search syntax (e.g. "t:creature c:g o:draw cmc<=3"). Returns up to ${MAX_SEARCH_RESULTS} cards, most popular in Commander first, each with full oracle text and price.`,
+      description: `Search Magic: The Gathering cards with Scryfall search syntax (e.g. "t:creature c:g o:draw cmc<=3", "otag:sac-outlet id<=BG"). Returns ${SEARCH_PAGE_SIZE} cards per page, most popular in Commander first, as compact text: name | mana cost | type | P/T, oracle text, and USD price. The first line gives the total match count and the next page number; call again with page to get more.`,
       inputSchema: z.object({
         query: z.string().min(1).describe('Scryfall search query'),
+        page: z.number().int().min(1).optional().describe(`Page of results, ${SEARCH_PAGE_SIZE} cards each. Default 1.`),
       }),
     },
-    async ({ query }) => {
-      console.log('[mcp] search_cards', { query })
+    async ({ query, page = 1 }) => {
+      console.log('[mcp] search_cards', { query, page })
       try {
-        const cards = await searchCardsChecked(query)
-        if (cards.length === 0) return failure(`No cards match "${query}"`)
-        return text(cards.slice(0, MAX_SEARCH_RESULTS).map(curate))
+        const scryfallPage = Math.floor((page - 1) / OUR_PAGES_PER_SCRYFALL_PAGE) + 1
+        const offset = ((page - 1) % OUR_PAGES_PER_SCRYFALL_PAGE) * SEARCH_PAGE_SIZE
+        const { cards, total } = await searchCardsPage(query, scryfallPage)
+        const pageCards = cards.slice(offset, offset + SEARCH_PAGE_SIZE)
+        if (pageCards.length === 0) {
+          return failure(total > 0 ? `Page ${page} is past the end: "${query}" has ${total} cards.` : `No cards match "${query}"`)
+        }
+
+        const first = (page - 1) * SEARCH_PAGE_SIZE + 1
+        const last = first + pageCards.length - 1
+        const hasMore = last < total
+        const header = `Cards ${first}–${last} of ${total} for "${query}" (page ${page}).${hasMore ? ` More: call again with page ${page + 1}.` : ' That is all of them.'}`
+        console.log('[mcp] search_cards done', { total, page, returned: pageCards.length })
+        return text([header, ...pageCards.map(searchResultCard)].join('\n\n'))
       } catch (err) {
         if (err instanceof ScryfallRateLimitError) return failure('Scryfall rate limited the request. Try again in a few seconds.')
         console.error('[mcp] search_cards failed', err)
