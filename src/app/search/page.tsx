@@ -26,6 +26,12 @@ const COLOR_CHIPS = [
 
 const CARD_TYPES = ['Creature', 'Instant', 'Sorcery', 'Artifact', 'Enchantment', 'Planeswalker', 'Land']
 const CMC_PRESETS = [1, 2, 3, 4, 5, 7]
+const RARITIES = [
+  { value: 'c', label: 'Common' },
+  { value: 'u', label: 'Uncommon' },
+  { value: 'r', label: 'Rare' },
+  { value: 'm', label: 'Mythic' },
+]
 const PRICE_PRESETS = [1, 5, 10]
 const SUGGESTION_LIMIT = 8
 const NARROW_PREVIEW = 12
@@ -81,6 +87,8 @@ function buildBrewQuery(
   artTypes?: Set<string>,
   setCodes?: string[] | null,
   colorMode?: 'exact' | 'includes' | 'commander',
+  rarities?: Set<string>,
+  commanderOnly?: boolean,
 ): string {
   const parts: string[] = []
   for (const slug of keywords) parts.push(KEYWORD_QUERY_MAP.get(slug) ?? `function:${slug}`)
@@ -97,6 +105,10 @@ function buildBrewQuery(
     }
   }
   if (activeType) parts.push(`t:${activeType}`)
+  if (commanderOnly) parts.push('is:commander')
+  if (rarities && rarities.size > 0) {
+    parts.push(rarities.size === 1 ? `r:${[...rarities][0]}` : `(${[...rarities].map(r => `r:${r}`).join(' or ')})`)
+  }
   if (maxCmc !== null) parts.push(`cmc<=${maxCmc}`)
   if (maxPrice !== null) parts.push(`usd<=${maxPrice}`)
   if (artTypes) for (const a of artTypes) parts.push(a)
@@ -310,6 +322,8 @@ export default function SearchPage() {
   const [activeColors, setActiveColors] = useState<Set<string>>(new Set())
   const [colorMode, setColorMode] = useState<'exact' | 'includes' | 'commander'>('exact')
   const [activeType, setActiveType] = useState<string | null>(null)
+  const [commanderOnly, setCommanderOnly] = useState(false)
+  const [activeRarities, setActiveRarities] = useState<Set<string>>(new Set())
   const [maxCmc, setMaxCmc] = useState<number | null>(null)
   const [maxPrice, setMaxPrice] = useState<number | null>(null)
   const [browseOpen, setBrowseOpen] = useState(false)
@@ -376,7 +390,7 @@ export default function SearchPage() {
     fetch('/api/ping', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ page: 'search' }) })
   }, [])
 
-  const filterQuery = buildBrewQuery(activeKeywords, activeTags, activeColors, activeType, maxCmc, maxPrice, '', oracleText, activeArtTypes, getSetCodes(activeSet), colorMode)
+  const filterQuery = buildBrewQuery(activeKeywords, activeTags, activeColors, activeType, maxCmc, maxPrice, '', oracleText, activeArtTypes, getSetCodes(activeSet), colorMode, activeRarities, commanderOnly)
   // Typed text only drives tag suggestions until Enter/Search commits it; chips and filters search right away
   const pendingQuery = [filterQuery, brewRawQuery.trim()].filter(Boolean).join(' ')
   const fullQuery = [filterQuery, searchedText].filter(Boolean).join(' ')
@@ -411,6 +425,15 @@ export default function SearchPage() {
     setActiveType(prev => prev === type ? null : type)
   }
 
+  function toggleRarity(value: string) {
+    setActiveRarities(prev => {
+      const next = new Set(prev)
+      if (next.has(value)) next.delete(value)
+      else next.add(value)
+      return next
+    })
+  }
+
   function setCmcFilter(val: number | null) {
     setMaxCmc(val)
   }
@@ -437,6 +460,8 @@ export default function SearchPage() {
     setActiveColors(new Set())
     setColorMode('exact')
     setActiveType(null)
+    setCommanderOnly(false)
+    setActiveRarities(new Set())
     setMaxCmc(null)
     setMaxPrice(null)
     setBrewRawQuery('')
@@ -513,6 +538,12 @@ export default function SearchPage() {
     })),
     ...[...activeColors].map(c => ({ key: `color:${c}`, label: c, onRemove: () => toggleColor(c) })),
     ...(activeType ? [{ key: 'type', label: activeType.charAt(0).toUpperCase() + activeType.slice(1), onRemove: () => selectType(activeType) }] : []),
+    ...(commanderOnly ? [{ key: 'commander', label: 'Commander', onRemove: () => setCommanderOnly(false) }] : []),
+    ...[...activeRarities].map(r => ({
+      key: `rarity:${r}`,
+      label: RARITIES.find(x => x.value === r)?.label ?? r,
+      onRemove: () => toggleRarity(r),
+    })),
     ...(maxCmc !== null ? [{ key: 'cmc', label: `CMC ≤ ${maxCmc}`, onRemove: () => setCmcFilter(null) }] : []),
     ...(maxPrice !== null ? [{ key: 'price', label: `Under $${maxPrice}`, onRemove: () => setMaxPrice(null) }] : []),
     ...(oracleText.trim() ? [{ key: 'oracle', label: `o: "${oracleText.trim()}"`, onRemove: () => setOracleText('') }] : []),
@@ -526,7 +557,7 @@ export default function SearchPage() {
 
   // ── Card search handlers ──────────────────────────────────
 
-  const anyBrewFilter = activeKeywords.length > 0 || activeTags.length > 0 || ownedOnly || activeColors.size > 0 || activeType !== null || maxCmc !== null || maxPrice !== null || brewRawQuery.trim() || oracleText.trim() || activeArtTypes.size > 0 || activeSet !== null
+  const anyBrewFilter = activeKeywords.length > 0 || activeTags.length > 0 || ownedOnly || activeColors.size > 0 || activeType !== null || commanderOnly || activeRarities.size > 0 || maxCmc !== null || maxPrice !== null || brewRawQuery.trim() || oracleText.trim() || activeArtTypes.size > 0 || activeSet !== null
 
   // ── Filter controls (shared by mobile and desktop layouts) ──
 
@@ -558,6 +589,15 @@ export default function SearchPage() {
     <div className="flex flex-wrap gap-1.5">
       {CARD_TYPES.map(t => (
         <Chip key={t} active={activeType === t.toLowerCase()} onClick={() => selectType(t.toLowerCase())}>{t}</Chip>
+      ))}
+      <Chip active={commanderOnly} onClick={() => setCommanderOnly(c => !c)}>Commander</Chip>
+    </div>
+  )
+
+  const rarityChips = (
+    <div className="flex flex-wrap gap-1.5">
+      {RARITIES.map(r => (
+        <Chip key={r.value} active={activeRarities.has(r.value)} onClick={() => toggleRarity(r.value)}>{r.label}</Chip>
       ))}
     </div>
   )
@@ -923,9 +963,10 @@ export default function SearchPage() {
                 {colorPicker('w-9 h-9 text-sm')}
               </AccordionRow>
 
-              <AccordionRow title="Type and CMC" count={(activeType ? 1 : 0) + (maxCmc !== null ? 1 : 0)} open={typeCmcOpen} onToggle={() => setTypeCmcOpen(o => !o)}>
+              <AccordionRow title="Type, Rarity and CMC" count={(activeType ? 1 : 0) + (commanderOnly ? 1 : 0) + activeRarities.size + (maxCmc !== null ? 1 : 0)} open={typeCmcOpen} onToggle={() => setTypeCmcOpen(o => !o)}>
                 <div className="space-y-3">
                   {typeChips}
+                  {rarityChips}
                   {cmcChips}
                 </div>
               </AccordionRow>
@@ -994,6 +1035,10 @@ export default function SearchPage() {
                 <div className="flex items-center gap-2">
                   <span className="text-xs text-stone-400 shrink-0 w-20">Type</span>
                   {typeChips}
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-stone-400 shrink-0 w-20">Rarity</span>
+                  {rarityChips}
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="text-xs text-stone-400 shrink-0 w-20">CMC</span>
