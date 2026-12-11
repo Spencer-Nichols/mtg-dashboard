@@ -64,10 +64,10 @@ export default function DeckIdeasWidget() {
 
   return (
     <section id="deck-ideas" className="bg-stone-900 border border-stone-800 rounded-xl p-5">
-      <div className="flex items-baseline justify-between mb-4">
-        <p className="text-xs text-stone-500 uppercase tracking-widest font-semibold">Deck Ideas</p>
+      <div className="flex items-center justify-between mb-3 min-h-[44px]">
+        <h2 className="text-sm tracking-wider text-stone-200">Deck Ideas</h2>
         {decks.length > 0 && decks.length < max && (
-          <button onClick={() => setAdding(true)} className="text-xs font-semibold text-amber-500 hover:text-amber-400 transition-colors">
+          <button onClick={() => setAdding(true)} className="min-h-[44px] text-sm font-semibold text-amber-500 hover:text-amber-400 transition-colors">
             + Add deck
           </button>
         )}
@@ -84,38 +84,46 @@ export default function DeckIdeasWidget() {
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="flex flex-col gap-2">
           {decks.map(d => {
             const delta = formatDelta(d.weekDelta)
             return (
               <Link
                 key={d.id}
                 href={`/deck-ideas/${d.id}`}
-                className="flex flex-col bg-stone-950 border border-stone-800 hover:border-amber-800/70 rounded-lg overflow-hidden transition-colors"
+                className="flex items-center gap-3 p-2.5 bg-stone-950 border border-stone-800 hover:border-amber-800/70 rounded-lg transition-colors"
               >
-                <div className="h-24 bg-stone-800">
+                <div className="w-12 h-12 rounded-md bg-stone-800 overflow-hidden shrink-0">
                   {d.artUrl && (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={d.artUrl} alt="" className="w-full h-full object-cover" />
                   )}
                 </div>
-                <div className="p-3 flex flex-col gap-0.5 min-w-0">
+                <div className="flex-1 min-w-0">
                   <p className="text-sm font-semibold text-stone-100 truncate">{d.name}</p>
-                  <p className="text-xs text-stone-500 truncate">{d.commanders.join(' & ') || 'No commander'}</p>
-                  <div className="flex items-baseline justify-between mt-1.5 gap-2">
-                    <span className="text-lg font-bold font-mono text-stone-100">
-                      {d.cheapestTotal != null ? `$${d.cheapestTotal.toFixed(2)}${d.unpricedCount > 0 ? '+' : ''}` : '—'}
-                    </span>
-                    {d.pendingCheapest > 0 ? (
-                      <span className="text-xs text-stone-500">Pricing…</span>
-                    ) : (
-                      <span className={`text-xs font-mono ${delta.className}`}>{delta.text}</span>
-                    )}
-                  </div>
+                  <p className="text-xs text-stone-400 truncate">{d.commanders.join(' & ') || 'No commander'}</p>
+                </div>
+                <div className="text-right shrink-0">
+                  <p className="text-sm font-bold font-mono text-stone-100">
+                    {d.cheapestTotal != null ? `$${d.cheapestTotal.toFixed(2)}${d.unpricedCount > 0 ? '+' : ''}` : '—'}
+                  </p>
+                  {d.pendingCheapest > 0 ? (
+                    <p className="text-xs text-stone-400">Pricing…</p>
+                  ) : (
+                    <p className={`text-xs font-mono ${delta.className}`}>{delta.text}</p>
+                  )}
                 </div>
               </Link>
             )
           })}
+          {decks.length < max && (
+            <button
+              onClick={() => setAdding(true)}
+              className="min-h-[48px] rounded-lg border border-dashed border-stone-700 text-sm text-stone-400 hover:border-amber-700 hover:text-stone-200 transition-colors"
+            >
+              Paste a Moxfield list to price a new deck
+            </button>
+          )}
         </div>
       )}
 
