@@ -22,7 +22,7 @@ export default function DecksPage() {
   }, [])
 
   if (loading) {
-    return <p className="text-stone-500 text-sm">Loading decks...</p>
+    return <div className="space-y-3" aria-label="Loading"><div className="h-20 rounded-xl bg-stone-900 border border-stone-800 animate-pulse" /><div className="h-20 rounded-xl bg-stone-900 border border-stone-800 animate-pulse" /><div className="h-20 rounded-xl bg-stone-900 border border-stone-800 animate-pulse" /></div>
   }
 
   return (

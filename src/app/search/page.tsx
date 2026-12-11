@@ -1055,8 +1055,8 @@ export default function SearchPage() {
                 <AccordionRow title="Printing" count={activeArtTypes.size + (activeSet ? 1 : 0)} open={printingOpen} onToggle={() => setPrintingOpen(o => !o)}>
                   {printingChips}
                 </AccordionRow>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-stone-400 shrink-0 w-20">Sort</span>
+                <div className="flex flex-col items-start gap-1.5 sm:flex-row sm:items-center sm:gap-2">
+                  <span className="text-xs text-stone-400 shrink-0 sm:w-20">Sort</span>
                   {sortControls}
                 </div>
               </div>
