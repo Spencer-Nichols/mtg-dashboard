@@ -411,7 +411,7 @@ export default function HomePage() {
                 </button>
               )}
             </div>
-            <div className="flex-[1_1_260px] min-w-0">
+            <div className="flex-[1_1_180px] min-w-0">
               <p className="text-xs text-stone-400 uppercase tracking-widest font-semibold">Card of the Hour</p>
               <h2 className="text-lg text-stone-100 mt-1">{displayName}</h2>
               <p className="text-sm text-stone-400 mt-0.5">{card.type_line} · {card.set_name}</p>
