@@ -5,20 +5,19 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import CollectionChart, { type ChartEvent } from '@/components/CollectionChart'
 import OnboardingModal from '@/components/OnboardingModal'
-import DeckIdeasWidget from '@/components/DeckIdeasWidget'
+import dynamic from 'next/dynamic'
 import setReleases from '@/lib/set-releases.json'
+
+// Reads its localStorage cache on first render, so it must not render on the server
+const DeckIdeasWidget = dynamic(() => import('@/components/DeckIdeasWidget'), { ssr: false })
 
 interface Card {
   name: string
   mana_cost?: string
   type_line: string
-  oracle_text?: string
-  power?: string
-  toughness?: string
-  loyalty?: string
   set_name: string
   image_uris?: { normal: string }
-  card_faces?: { name: string; oracle_text?: string; image_uris?: { normal: string } }[]
+  card_faces?: { name: string; image_uris?: { normal: string } }[]
   prices: { usd?: string | null; usd_foil?: string | null }
 }
 
@@ -70,11 +69,45 @@ interface HistoryPoint {
   card_count?: number | null
 }
 
+type MoverTab = 'all' | 'binder' | 'wishlist' | 'sealed'
 
+interface MoverRow {
+  key: string
+  kind: 'binder' | 'wishlist' | 'sealed'
+  name: string
+  imageUrl: string | null
+  from: number
+  to: number
+  pct: number
+  isAtl: boolean
+  href: string
+  onDismiss: (() => void) | null
+}
+
+const MOVER_TABS: { id: MoverTab; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'binder', label: 'Binder' },
+  { id: 'wishlist', label: 'Wishlist' },
+  { id: 'sealed', label: 'Sealed' },
+]
+
+const EMPTY_MOVERS: Record<MoverTab, string> = {
+  all: 'Nothing moved enough to show today.',
+  binder: 'No binder card moved enough to show today.',
+  wishlist: 'No wishlist drops right now.',
+  sealed: 'No sealed product at an all-time low right now.',
+}
 
 const LS_HIGHLIGHTS = 'tnk:highlights'
 const LS_HISTORY = 'tnk:history'
-const LS_RECENT = 'tnk:recent'
+
+function money(n: number) {
+  return `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+}
+
+function shortDate(iso: string) {
+  return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+}
 
 export default function HomePage() {
   const router = useRouter()
@@ -84,22 +117,14 @@ export default function HomePage() {
   const [topGainers, setTopGainers] = useState<HighlightCard[]>([])
   const [wishlistDrops, setWishlistDrops] = useState<HighlightCard[]>([])
   const [sealedDrops, setSealedDrops] = useState<HighlightCard[]>([])
-  const [totalDelta, setTotalDelta] = useState<number | null>(() => {
-    if (typeof window === 'undefined') return null
-    try { const c = localStorage.getItem(LS_HIGHLIGHTS); return c ? (JSON.parse(c).totalDelta ?? null) : null } catch { return null }
-  })
-  const [binderHistory, setBinderHistory] = useState<HistoryPoint[]>(() => {
-    if (typeof window === 'undefined') return []
-    try { const c = localStorage.getItem(LS_HISTORY); return c ? JSON.parse(c) : [] } catch { return [] }
-  })
+  const [binderHistory, setBinderHistory] = useState<HistoryPoint[]>([])
+  const [historyReady, setHistoryReady] = useState(false)
   const [faceIndex, setFaceIndex] = useState(0)
-  const [isDesktop, setIsDesktop] = useState(true)
-  const [recentCards, setRecentCards] = useState<{ displayName: string; setCode: string; snapshotPrice: number; purchasePrice: number | null; currentPrice: number | null; imageUrl: string | null; dateAdded: string | null }[]>([])
-  const [cardFetchedAt, setCardFetchedAt] = useState<Date | null>(null)
   const [showOnboarding, setShowOnboarding] = useState(false)
-  const [dismissedSealed, setDismissedSealed] = useState<Record<number, number>>({})
-  const [dismissedWishlist, setDismissedWishlist] = useState<Record<string, number>>({})
+  const [, setDismissedSealed] = useState<Record<number, number>>({})
+  const [, setDismissedWishlist] = useState<Record<string, number>>({})
   const [chartEvents, setChartEvents] = useState<ChartEvent[]>([])
+  const [moverTab, setMoverTab] = useState<MoverTab>('all')
 
   useEffect(() => {
     setDismissedSealed(getDismissed())
@@ -114,7 +139,6 @@ export default function HomePage() {
       setTopGainers(data.topGainers ?? [])
       setWishlistDrops(data.wishlistDrops ?? [])
       setSealedDrops(data.sealedDrops ?? [])
-      if (data.totalDelta != null) setTotalDelta(data.totalDelta)
     }
     fetch('/api/highlights')
       .then(r => r.json())
@@ -122,41 +146,34 @@ export default function HomePage() {
         setTopGainers(data.topGainers ?? [])
         setWishlistDrops(data.wishlistDrops ?? [])
         setSealedDrops(data.sealedDrops ?? [])
-          if (data.totalDelta != null) setTotalDelta(data.totalDelta)
         localStorage.setItem(LS_HIGHLIGHTS, JSON.stringify(data))
       })
   }
 
-  useEffect(() => {
-    fetch('/api/profile').then(r => r.json()).then(d => { if (!d.onboarded) setShowOnboarding(true) })
-    fetchHighlights()
-
-    const cachedRecent = localStorage.getItem(LS_RECENT)
-    if (cachedRecent) setRecentCards(JSON.parse(cachedRecent))
-    fetch('/api/binder/recent').then(r => r.json()).then(data => {
-      if (Array.isArray(data)) {
-        setRecentCards(data)
-        localStorage.setItem(LS_RECENT, JSON.stringify(data))
+  function fetchHistory() {
+    try {
+      const cached = localStorage.getItem(LS_HISTORY)
+      if (cached) {
+        setBinderHistory(JSON.parse(cached))
+        setHistoryReady(true)
       }
-    })
-
+    } catch { /* ignore a corrupt cache */ }
     fetch('/api/binder/history').then(r => r.json()).then(h => {
       if (Array.isArray(h)) {
         setBinderHistory(h)
         localStorage.setItem(LS_HISTORY, JSON.stringify(h))
       }
-    })
+    }).finally(() => setHistoryReady(true))
+  }
+
+  useEffect(() => {
+    fetch('/api/profile').then(r => r.json()).then(d => { if (!d.onboarded) setShowOnboarding(true) })
+    fetchHighlights()
+    fetchHistory()
     fetch('/api/binder/events').then(r => r.json()).then(data => {
       if (Array.isArray(data)) setChartEvents(data)
     })
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  useEffect(() => {
-    const check = () => setIsDesktop(window.innerWidth >= 1024)
-    check()
-    window.addEventListener('resize', check)
-    return () => window.removeEventListener('resize', check)
   }, [])
 
   function fetchCard(url = '/api/card-of-the-day') {
@@ -168,7 +185,6 @@ export default function HomePage() {
         const data = JSON.parse(cached)
         setCard(data.card)
         setDisplayName(data.displayName)
-        setCardFetchedAt(data.fetchedAt ? new Date(data.fetchedAt) : null)
         setFaceIndex(0)
         setLoading(false)
         return
@@ -184,11 +200,7 @@ export default function HomePage() {
           setFaceIndex(0)
           setLoading(false)
           if (url === '/api/card-of-the-day') {
-            const fetchedAt = new Date().toISOString()
-            setCardFetchedAt(new Date(fetchedAt))
-            localStorage.setItem(hourKey, JSON.stringify({ ...data, fetchedAt }))
-          } else {
-            setCardFetchedAt(null)
+            localStorage.setItem(hourKey, JSON.stringify({ ...data, fetchedAt: new Date().toISOString() }))
           }
         }
       })
@@ -196,329 +208,263 @@ export default function HomePage() {
 
   useEffect(() => { fetchCard() }, [])
 
-  const today = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })
   const isDoubleFaced = !!(card?.card_faces && card.card_faces.length >= 2 && card.card_faces[0].image_uris && card.card_faces[1].image_uris)
   const image = isDoubleFaced
     ? card!.card_faces![faceIndex].image_uris!.normal
     : (card?.image_uris?.normal ?? card?.card_faces?.[0]?.image_uris?.normal)
-  const oracle = card?.oracle_text ?? card?.card_faces?.map(f => `${f.name}\n${f.oracle_text ?? ''}`).join('\n\n')
 
-  const sidebar = true
+  const lastPoint = binderHistory.length > 0 ? binderHistory[binderHistory.length - 1] : null
+  const previousPoint = binderHistory.length > 1 ? binderHistory[binderHistory.length - 2] : null
+  const firstPoint = binderHistory.length > 1 ? binderHistory[0] : null
+  const recentChange = lastPoint && previousPoint ? lastPoint.total - previousPoint.total : null
+  const allTimeChange = lastPoint && firstPoint ? lastPoint.total - firstPoint.total : null
 
-  const currentTotal = binderHistory.length > 0 ? binderHistory[binderHistory.length - 1].total : null
-  const firstTotal = binderHistory.length > 1 ? binderHistory[0].total : null
-  const totalDiff = currentTotal != null && firstTotal != null ? currentTotal - firstTotal : null
+  const todayMidnight = new Date()
+  todayMidnight.setHours(0, 0, 0, 0)
+  const nextRelease = setReleases.find(s => new Date(s.date) >= todayMidnight)
+  const daysToRelease = nextRelease ? Math.round((new Date(nextRelease.date).getTime() - todayMidnight.getTime()) / (1000 * 60 * 60 * 24)) : null
 
-
-  const binderChart = binderHistory.length > 0 ? (
-    <div className="bg-stone-900 border-2 border-amber-900/40 rounded-xl p-5">
-      <div className="flex items-baseline justify-between mb-4">
-        <div>
-          <p className="text-xs text-stone-500 uppercase tracking-widest font-semibold mb-1">Binder Value</p>
-          <p className="text-2xl font-bold text-stone-100">${currentTotal!.toFixed(2)}</p>
-        </div>
-        <div className="flex flex-col items-end gap-1">
-          {totalDiff != null && (
-            <span className={`text-sm font-mono font-semibold ${totalDiff >= 0 ? 'text-green-400' : 'text-red-400'}`}>
-              {totalDiff >= 0 ? '▲' : '▼'} ${Math.abs(totalDiff).toFixed(2)} all time
-            </span>
-          )}
-          {totalDelta != null && (
-            <span className={`text-xs font-mono ${totalDelta >= 0 ? 'text-green-400' : 'text-red-400'}`}>
-              {totalDelta >= 0 ? '▲' : '▼'} ${Math.abs(totalDelta).toFixed(2)} today
-            </span>
-          )}
-        </div>
-      </div>
-      <CollectionChart data={binderHistory} events={chartEvents} />
-    </div>
-  ) : (
-    <div className="bg-stone-900 border-2 border-stone-800 rounded-xl p-5 flex flex-col items-center justify-center gap-2 min-h-[140px]">
-      <p className="text-sm font-semibold text-stone-500">No collection data yet</p>
-      <p className="text-xs text-stone-600 text-center">Add cards to your <Link href="/binder" className="text-amber-600 hover:text-amber-500">binder</Link> to start tracking your collection value.</p>
-    </div>
-  )
+  const sealedRows: MoverRow[] = sealedDrops
+    .filter(c => c.productId != null && !isSealedDismissed(c.productId, c.currentPrice))
+    .map(c => ({
+      key: `sealed:${c.displayName}`,
+      kind: 'sealed',
+      name: c.displayName.includes(' - ') ? c.displayName.slice(c.displayName.indexOf(' - ') + 3) : c.displayName,
+      imageUrl: c.imageUrl,
+      from: c.snapshotPrice,
+      to: c.currentPrice,
+      pct: c.snapshotPrice > 0 ? ((c.currentPrice - c.snapshotPrice) / c.snapshotPrice) * 100 : 0,
+      isAtl: true,
+      href: '/wishlist#wishlist-sealed',
+      onDismiss: () => { dismissSealed(c.productId!, c.currentPrice); setDismissedSealed(getDismissed()) },
+    }))
+  const wishlistRows: MoverRow[] = wishlistDrops
+    .filter(c => !isWishlistDismissed(c.displayName, c.currentPrice))
+    .map(c => ({
+      key: `wishlist:${c.displayName}`,
+      kind: 'wishlist',
+      name: c.displayName,
+      imageUrl: c.imageUrl,
+      from: c.snapshotPrice,
+      to: c.currentPrice,
+      pct: -Math.abs(c.pct),
+      isAtl: !!c.isAtl,
+      href: '/wishlist',
+      onDismiss: () => { dismissWishlist(c.displayName, c.currentPrice); setDismissedWishlist(getWishlistDismissed()) },
+    }))
+  const binderRows: MoverRow[] = topGainers.map(c => ({
+    key: `binder:${c.displayName}`,
+    kind: 'binder',
+    name: c.displayName,
+    imageUrl: c.imageUrl,
+    from: c.snapshotPrice,
+    to: c.currentPrice,
+    pct: c.pct,
+    isAtl: false,
+    href: `/binder?expand=${encodeURIComponent(c.displayName)}`,
+    onDismiss: null,
+  }))
+  const allMovers = [...binderRows, ...wishlistRows, ...sealedRows].sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct))
+  const movers = moverTab === 'all' ? allMovers : allMovers.filter(r => r.kind === moverTab)
+  const hasAnyHighlights = topGainers.length > 0 || wishlistDrops.length > 0 || sealedDrops.length > 0
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-6">
       {showOnboarding && <OnboardingModal onDismiss={() => setShowOnboarding(false)} />}
 
-      {/* On mobile: chart sits above the sidebar (gainers/drops) */}
-      {!isDesktop && binderChart}
-      {!isDesktop && <DeckIdeasWidget />}
-
-      <div className="flex flex-col lg:flex-row gap-8 items-start">
-
-      {/* Main content — order-2 on mobile so sidebar renders above it */}
-      <div className="flex flex-col gap-8 flex-1 min-w-0 w-full order-2 lg:order-1">
-
-        {/* On desktop: chart lives here, level with the sidebar */}
-        {isDesktop && binderChart}
-        {isDesktop && <DeckIdeasWidget />}
-
-        <div className="flex items-center justify-between">
-          <div>
-            <p className="text-xs text-stone-600 uppercase tracking-widest mb-1">Card of the Hour</p>
-            <p className="text-stone-500 text-sm">
-              {today}{cardFetchedAt ? ` · ${cardFetchedAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''}
-            </p>
-          </div>
-          {!loading && card && (
-            <button
-              onClick={() => fetchCard('/api/random-card')}
-              className="text-xs font-semibold text-amber-200 bg-amber-950/60 border-2 border-amber-700/50 hover:bg-amber-900/60 hover:border-amber-600 transition-colors rounded-lg px-3 py-1.5"
-            >
-              Random Card
-            </button>
-          )}
-        </div>
-
-        {loading ? (
-          <div className="flex flex-col sm:flex-row gap-6">
-            <div className="w-full max-w-[224px] mx-auto sm:mx-0 sm:w-56 aspect-[5/7] bg-stone-800 rounded-xl animate-pulse flex-shrink-0" />
-            <div className="flex-1 flex flex-col gap-3 pt-2">
-              <div className="h-6 bg-stone-800 rounded animate-pulse w-1/2" />
-              <div className="h-4 bg-stone-800 rounded animate-pulse w-1/3" />
-              <div className="h-24 bg-stone-800 rounded animate-pulse mt-2" />
+      {!historyReady ? (
+        <section className="bg-stone-900 border-2 border-amber-900/60 rounded-xl h-[330px] animate-pulse" aria-label="Loading binder value" />
+      ) : lastPoint ? (
+        <section className="bg-stone-900 border-2 border-amber-900/60 rounded-xl px-5 pt-5 pb-3 sm:px-6 sm:pt-6">
+          <div className="flex flex-wrap items-start gap-x-8 gap-y-4">
+            <div>
+              <p className="text-xs text-stone-400 uppercase tracking-widest font-semibold mb-1.5">Binder Value</p>
+              <p className="text-4xl sm:text-5xl font-bold font-mono text-stone-50 leading-none">{money(lastPoint.total)}</p>
             </div>
-          </div>
-        ) : card && (
-          <>
-
-            <div className="flex flex-col sm:flex-row gap-6">
-              <div className="flex flex-col items-center sm:items-start gap-2 flex-shrink-0">
-                {image && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={image} alt={card.name} className="w-full max-w-[224px] sm:w-56 rounded-xl shadow-2xl" />
-                )}
-                {isDoubleFaced && (
-                  <button
-                    onClick={() => setFaceIndex(i => i === 0 ? 1 : 0)}
-                    className="text-xs text-amber-500 hover:text-amber-400 font-medium transition-colors"
-                  >
-                    ↻ {card.card_faces![faceIndex === 0 ? 1 : 0].name}
-                  </button>
-                )}
-              </div>
-
-              <div className="flex-1 min-w-0">
-                <div className="flex items-start gap-3 mb-3 flex-wrap">
-                  <h2 className="text-xl font-bold text-stone-100">{displayName}</h2>
-                  {card.mana_cost && (
-                    <span className="text-stone-400 font-mono text-sm mt-1">{card.mana_cost}</span>
-                  )}
-                </div>
-
-                <p className="text-stone-400 text-sm mb-4">{card.type_line}</p>
-
-                {oracle && (
-                  <div className="bg-stone-900 border-2 border-amber-900/30 rounded-lg p-4 mb-4">
-                    {oracle.split('\n').map((line, i) => (
-                      <p key={i} className={`text-sm text-stone-300 ${line === '' ? 'mt-2' : ''}`}>{line}</p>
-                    ))}
-                  </div>
-                )}
-
-                {(card.power || card.loyalty) && (
-                  <p className="text-stone-400 text-sm mb-3">
-                    {card.power ? `P/T: ${card.power}/${card.toughness}` : `Loyalty: ${card.loyalty}`}
+            <div className="flex gap-6 sm:pt-6">
+              {recentChange != null && previousPoint && (
+                <div>
+                  <p className={`text-base sm:text-lg font-bold font-mono ${recentChange >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                    {recentChange >= 0 ? '▲' : '▼'} {money(Math.abs(recentChange))}
                   </p>
-                )}
-
-                <div className="flex gap-6 text-sm">
-                  {card.prices.usd && (
-                    <div>
-                      <span className="text-stone-500">Price</span>
-                      <p className="text-green-400 font-mono font-medium">${card.prices.usd}</p>
-                    </div>
-                  )}
-                  {card.prices.usd_foil && (
-                    <div>
-                      <span className="text-stone-500">Foil</span>
-                      <p className="text-amber-500 font-mono font-medium">${card.prices.usd_foil}</p>
-                    </div>
-                  )}
-                  <div>
-                    <span className="text-stone-500">Set</span>
-                    <p className="text-stone-300">{card.set_name}</p>
-                  </div>
+                  <p className="text-xs text-stone-400 mt-0.5">since {shortDate(previousPoint.date)}</p>
                 </div>
-              </div>
+              )}
+              {allTimeChange != null && (
+                <div>
+                  <p className={`text-base sm:text-lg font-bold font-mono ${allTimeChange >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                    {allTimeChange >= 0 ? '▲' : '▼'} {money(Math.abs(allTimeChange))}
+                  </p>
+                  <p className="text-xs text-stone-400 mt-0.5">
+                    all time{lastPoint.card_count ? ` · ${lastPoint.card_count} cards` : ''}
+                  </p>
+                </div>
+              )}
             </div>
-
-            {recentCards.length > 0 && (
-              <div className="flex flex-col gap-2">
-                <p className="text-xs text-stone-600 uppercase tracking-widest font-semibold">Recently Added</p>
-                <div className="flex flex-col gap-1">
-                  {recentCards.map(c => (
-                    <div key={c.displayName} className="flex items-center gap-3 bg-stone-900 border border-stone-800 rounded-lg px-3 py-2">
-                      {c.imageUrl && (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={c.imageUrl} alt={c.displayName} className="w-7 rounded shrink-0" />
-                      )}
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm text-stone-200 font-medium truncate">{c.displayName}</p>
-                        {c.setCode && <p className="text-xs text-stone-600 uppercase">{c.setCode}</p>}
-                      </div>
-                      <div className="text-right shrink-0">
-                        <p className="text-sm font-mono text-stone-300">
-                          {c.currentPrice != null ? `$${c.currentPrice.toFixed(2)}` : `$${c.snapshotPrice.toFixed(2)}`}
-                        </p>
-                        {c.currentPrice != null && (() => {
-                          const basis = c.purchasePrice ?? c.snapshotPrice
-                          if (basis <= 0) return null
-                          const pct = ((c.currentPrice - basis) / basis) * 100
-                          if (Math.abs(pct) < 0.05) return null
-                          return (
-                            <p className={`text-xs font-mono ${pct >= 0 ? 'text-green-500' : 'text-red-500'}`}>
-                              {pct >= 0 ? '▲' : '▼'}{Math.abs(pct).toFixed(1)}%
-                            </p>
-                          )
-                        })()}
-                      </div>
-                    </div>
-                  ))}
-                </div>
+            {nextRelease && daysToRelease != null && (
+              <div className="w-full sm:w-auto sm:ml-auto flex items-center gap-2.5 rounded-full border border-stone-700 bg-stone-950 px-3.5 py-2">
+                <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" aria-hidden="true" />
+                <span className="text-sm text-stone-300 truncate">{nextRelease.name}</span>
+                <span className="ml-auto sm:ml-0 text-sm font-bold font-mono text-amber-400 shrink-0">
+                  {daysToRelease === 0 ? 'today' : `${daysToRelease} day${daysToRelease === 1 ? '' : 's'}`}
+                </span>
               </div>
             )}
-          </>
-        )}
-      </div>
+          </div>
+          <div className="mt-4">
+            <CollectionChart data={binderHistory} events={chartEvents} height={190} />
+          </div>
+        </section>
+      ) : (
+        <section className="bg-stone-900 border-2 border-stone-800 rounded-xl p-5 flex flex-col items-center justify-center gap-2 min-h-[140px]">
+          <p className="text-sm font-semibold text-stone-400">No collection data yet</p>
+          <p className="text-xs text-stone-500 text-center">Add cards to your <Link href="/binder" className="text-amber-500 hover:text-amber-400">binder</Link> to start tracking your collection value.</p>
+        </section>
+      )}
 
-      {/* Sidebar — order-1 on mobile so it renders above main content */}
-      {sidebar && (
-        <div id="sidebar" className="w-full lg:w-64 flex-shrink-0 flex flex-col gap-6 order-1 lg:order-2">
-          {(() => {
-            const today = new Date()
-            today.setHours(0, 0, 0, 0)
-            const next = setReleases.find(s => new Date(s.date) >= today)
-            if (!next) return null
-            const days = Math.round((new Date(next.date).getTime() - today.getTime()) / (1000 * 60 * 60 * 24))
-            return (
-              <div className="bg-stone-900 border border-stone-800 rounded-xl px-4 py-3 text-center">
-                <p className="text-xs text-stone-500">{next.name}</p>
-                <p className="text-xs font-semibold text-amber-400">
-                  {days === 0 ? 'Releases today!' : `${days} day${days === 1 ? '' : 's'} away`}
-                </p>
-              </div>
-            )
-          })()}
+      <div className="flex flex-wrap gap-6 items-start">
+        <section id="what-moved" className="flex-[3_1_420px] min-w-0 bg-stone-900 border border-stone-800 rounded-xl p-5">
+          <div className="flex flex-wrap items-center gap-3 mb-3">
+            <h2 className="text-sm tracking-wider text-stone-200">What moved</h2>
+            <div className="flex gap-1.5 sm:ml-auto">
+              {MOVER_TABS.map(t => {
+                const isOn = moverTab === t.id
+                return (
+                  <button
+                    key={t.id}
+                    onClick={() => setMoverTab(t.id)}
+                    aria-pressed={isOn}
+                    className={`min-h-[44px] px-3.5 rounded-full border text-xs font-semibold transition-colors ${isOn ? 'border-amber-600 bg-amber-950 text-amber-200' : 'border-stone-700 bg-stone-900 text-stone-300 hover:border-stone-500'}`}
+                  >
+                    {t.label}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
 
-          {topGainers.length === 0 && wishlistDrops.length === 0 && sealedDrops.length === 0 && (
-            <p className="text-xs text-stone-600">Price highlights will appear here once you have cards in your <Link href="/binder" className="text-amber-700 hover:text-amber-600">binder</Link> and <Link href="/wishlist" className="text-amber-700 hover:text-amber-600">wishlist</Link>.</p>
-          )}
-
-          {sealedDrops.filter(c => c.productId != null && !isSealedDismissed(c.productId, c.currentPrice)).length > 0 && (
-            <div id="sidebar-sealed-drops">
-              <h3 className="text-xs font-semibold text-stone-500 uppercase tracking-widest mb-2">Sealed All-Time Low</h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-1.5">
-                {sealedDrops.filter(c => c.productId != null && !isSealedDismissed(c.productId, c.currentPrice)).map(c => {
-                  const suffix = c.displayName.includes(' - ') ? c.displayName.slice(c.displayName.indexOf(' - ') + 3) : c.displayName
-                  return (
-                    <div key={c.displayName} className="group relative">
+          {!hasAnyHighlights ? (
+            <p className="py-5 border-t border-stone-800 text-sm text-stone-400">
+              Price moves show here once you have cards in your <Link href="/binder" className="text-amber-500 hover:text-amber-400">binder</Link> and <Link href="/wishlist" className="text-amber-500 hover:text-amber-400">wishlist</Link>.
+            </p>
+          ) : movers.length === 0 ? (
+            <p className="py-5 border-t border-stone-800 text-sm text-stone-400">{EMPTY_MOVERS[moverTab]}</p>
+          ) : (
+            <ul>
+              {movers.map(r => {
+                const isUp = r.pct >= 0
+                return (
+                  <li key={r.key} className="group relative border-t border-stone-800">
+                    <button
+                      onClick={() => router.push(r.href)}
+                      className="flex items-center gap-3 w-full py-2.5 px-1 text-left hover:bg-stone-800/50 rounded transition-colors"
+                    >
+                      {r.imageUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={r.imageUrl} alt="" className="w-8 h-8 object-cover rounded shrink-0" />
+                      ) : (
+                        <span className="w-8 h-8 rounded bg-stone-800 shrink-0" aria-hidden="true" />
+                      )}
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm text-stone-100 font-semibold truncate">{r.name}</p>
+                        <p className="text-xs text-stone-400 font-mono">
+                          <span className="capitalize">{r.kind}</span> · {money(r.from)} → {money(r.to)}
+                        </p>
+                      </div>
+                      {r.isAtl && (
+                        <span className="text-[11px] font-bold text-green-300 bg-green-950 rounded-full px-2 py-0.5 shrink-0">ATL</span>
+                      )}
+                      <span className={`w-16 text-right text-sm font-bold font-mono shrink-0 ${isUp ? 'text-green-400' : 'text-red-400'} ${r.onDismiss ? 'sm:group-hover:opacity-0' : ''}`}>
+                        {isUp ? '▲' : '▼'}{Math.abs(r.pct).toFixed(1)}%
+                      </span>
+                    </button>
+                    {r.onDismiss && (
                       <button
-                        onClick={() => router.push('/wishlist#wishlist-sealed')}
-                        className="flex items-center gap-2 bg-stone-900 rounded-lg px-2.5 py-2 hover:bg-stone-800 transition-colors text-left w-full"
-                      >
-                        {c.imageUrl && (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img src={c.imageUrl} alt={suffix} className="w-7 h-7 object-cover rounded shrink-0" />
-                        )}
-                        <div className="flex-1 min-w-0">
-                          <p className="text-xs text-stone-200 font-medium truncate">{suffix}</p>
-                          <p className="text-xs text-stone-600 font-mono">${c.snapshotPrice.toFixed(2)} → ${c.currentPrice.toFixed(2)}</p>
-                        </div>
-                        <span className="hidden sm:block sm:group-hover:opacity-0 transition-opacity text-xs font-bold text-green-400 font-mono shrink-0">↓ ATL</span>
-                      </button>
-                      <button
-                        onClick={e => { e.stopPropagation(); dismissSealed(c.productId!, c.currentPrice); setDismissedSealed(getDismissed()) }}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs px-2 py-0.5 rounded-full bg-red-950/60 border border-red-900/50 hover:border-red-700 text-red-400 hover:text-red-300 transition-colors sm:opacity-0 sm:group-hover:opacity-100"
+                        onClick={r.onDismiss}
+                        className="absolute right-1 top-1/2 -translate-y-1/2 text-xs px-2 py-0.5 rounded-full bg-red-950/60 border border-red-900/50 hover:border-red-700 text-red-400 hover:text-red-300 transition-colors hidden sm:block sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100"
                       >
                         Dismiss
                       </button>
-                    </div>
-                  )
-                })}
-              </div>
-            </div>
-          )}
-
-          {wishlistDrops.filter(c => !isWishlistDismissed(c.displayName, c.currentPrice)).length > 0 && (
-            <div id="sidebar-wishlist-drops">
-              <h3 className="text-xs font-semibold text-stone-500 uppercase tracking-widest mb-2">Wishlist Drops</h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-1.5">
-                {wishlistDrops.filter(c => !isWishlistDismissed(c.displayName, c.currentPrice)).map(c => (
-                  <div key={c.displayName} className="group relative">
-                    <button
-                      onClick={() => router.push('/wishlist')}
-                      className="flex items-center gap-2 bg-stone-900 rounded-lg px-2.5 py-2 hover:bg-stone-800 transition-colors text-left w-full"
-                    >
-                      {c.imageUrl && (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={c.imageUrl} alt={c.displayName} className="w-7 rounded shrink-0" />
-                      )}
-                      <div className="flex-1 min-w-0">
-                        <p className="text-xs text-stone-200 font-medium truncate">{c.displayName}</p>
-                        <p className="text-xs text-stone-600 font-mono">${c.snapshotPrice.toFixed(2)} → ${c.currentPrice.toFixed(2)}</p>
-                      </div>
-                      <span className="hidden sm:block sm:group-hover:opacity-0 transition-opacity text-xs font-bold text-red-400 font-mono shrink-0">▼{Math.abs(c.pct).toFixed(1)}%</span>
-                    </button>
-                    <button
-                      onClick={e => { e.stopPropagation(); dismissWishlist(c.displayName, c.currentPrice); setDismissedWishlist(getWishlistDismissed()) }}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs px-2 py-0.5 rounded-full bg-red-950/60 border border-red-900/50 hover:border-red-700 text-red-400 hover:text-red-300 transition-colors sm:opacity-0 sm:group-hover:opacity-100"
-                    >
-                      Dismiss
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {topGainers.length > 0 && (
-            <div id="sidebar-top-gainers">
-              <h3 className="text-xs font-semibold text-stone-500 uppercase tracking-widest mb-2">Top Gainers</h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-1.5">
-                {topGainers.map(c => (
-                  <button
-                    key={c.displayName}
-                    onClick={() => router.push(`/binder?expand=${encodeURIComponent(c.displayName)}`)}
-                    className="flex items-center gap-2 bg-stone-900 rounded-lg px-2.5 py-2 hover:bg-stone-800 transition-colors text-left w-full"
-                  >
-                    {c.imageUrl && (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={c.imageUrl} alt={c.displayName} className="w-7 rounded shrink-0" />
                     )}
-                    <div className="flex-1 min-w-0">
-                      <p className="text-xs text-stone-200 font-medium truncate">{c.displayName}</p>
-                      <p className="text-xs text-stone-600 font-mono">${c.snapshotPrice.toFixed(2)} → ${c.currentPrice.toFixed(2)}</p>
-                    </div>
-                    <span className="text-xs font-bold text-green-400 font-mono shrink-0">▲{c.pct.toFixed(1)}%</span>
-                  </button>
-                ))}
-              </div>
-            </div>
+                  </li>
+                )
+              })}
+            </ul>
           )}
+          <Link href="/wishlist" className="inline-block mt-3 text-sm font-semibold text-amber-500 hover:text-amber-400">Open wishlist →</Link>
+        </section>
 
+        <div className="flex-[2_1_300px] min-w-0">
+          <DeckIdeasWidget />
+        </div>
+      </div>
+
+      <section className="flex flex-wrap items-center gap-5 bg-stone-900 border border-stone-800 rounded-xl px-5 py-4">
+        {loading ? (
+          <>
+            <div className="w-24 aspect-[5/7] bg-stone-800 rounded-md animate-pulse shrink-0" />
+            <div className="flex-1 flex flex-col gap-2">
+              <div className="h-5 bg-stone-800 rounded animate-pulse w-1/2" />
+              <div className="h-4 bg-stone-800 rounded animate-pulse w-1/3" />
+            </div>
+          </>
+        ) : card && (
+          <>
+            <div className="flex flex-col items-center gap-1 shrink-0">
+              {image && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={image} alt={card.name} className="w-24 rounded-md shadow-xl" />
+              )}
+              {isDoubleFaced && (
+                <button
+                  onClick={() => setFaceIndex(i => i === 0 ? 1 : 0)}
+                  className="text-xs text-amber-500 hover:text-amber-400 font-medium transition-colors"
+                >
+                  ↻ Flip
+                </button>
+              )}
+            </div>
+            <div className="flex-[1_1_180px] min-w-0">
+              <p className="text-xs text-stone-400 uppercase tracking-widest font-semibold">Card of the Hour</p>
+              <h2 className="text-lg text-stone-100 mt-1">{displayName}</h2>
+              <p className="text-sm text-stone-400 mt-0.5">{card.type_line} · {card.set_name}</p>
+              <p className="text-sm font-mono mt-2">
+                {card.prices.usd && <span className="text-green-400">${card.prices.usd}</span>}
+                {card.prices.usd && card.prices.usd_foil && <span className="text-stone-500"> · foil </span>}
+                {card.prices.usd_foil && <span className="text-amber-400">${card.prices.usd_foil}</span>}
+              </p>
+            </div>
+          </>
+        )}
+        <div className="flex gap-2.5 w-full sm:w-auto">
+          <button
+            onClick={() => fetchCard('/api/random-card')}
+            className="min-h-[44px] px-4 rounded-full border border-stone-700 bg-stone-900 text-stone-200 text-sm font-semibold hover:border-amber-600 transition-colors"
+          >
+            Random card
+          </button>
           <a
             href="https://scryfall.com"
             target="_blank"
             rel="noopener noreferrer"
-            className="block text-center text-xs font-semibold text-amber-200 bg-amber-950/60 border-2 border-amber-700/50 rounded-lg px-2.5 py-2 hover:bg-amber-900/60 hover:border-2 hover:border-amber-600 transition-colors w-full"
+            aria-label="Open Scryfall"
+            title="Open Scryfall"
+            className="w-11 h-11 flex items-center justify-center rounded-lg border-2 border-amber-800 bg-amber-950/60 text-amber-200 hover:border-amber-600 transition-colors"
           >
-            Open Scryfall ↗
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M14 4h6v6" /><path d="M20 4l-9 9" /><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg>
           </a>
           <a
             href="https://botbox.dev/"
             target="_blank"
             rel="noopener noreferrer"
-            className="block text-center text-xs font-semibold text-amber-200 bg-amber-950/60 border-2 border-amber-700/50 rounded-lg px-2.5 py-2 hover:bg-amber-900/60 hover:border-2 hover:border-amber-600 transition-colors w-full"
+            aria-label="Feeling bored? Open a pack on botbox.dev"
+            title="Feeling bored?"
+            className="w-11 h-11 flex items-center justify-center rounded-lg border-2 border-amber-800 bg-amber-950/60 text-amber-200 hover:border-amber-600 transition-colors"
           >
-            Feeling bored? 🎲
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3" /><circle cx="8" cy="8" r="1.2" fill="currentColor" /><circle cx="12" cy="12" r="1.2" fill="currentColor" /><circle cx="16" cy="16" r="1.2" fill="currentColor" /></svg>
           </a>
         </div>
-      )}
-      </div>
+      </section>
     </div>
   )
 }
