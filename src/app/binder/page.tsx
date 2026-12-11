@@ -592,7 +592,7 @@ function CardRow({
         diff != null && diff > 0 ? 'text-green-400' :
         'text-stone-500'
       }`}>
-        {diff != null ? `${diff >= 0 ? '+' : ''}$${diff.toFixed(2)}` : '—'}
+        {diff != null ? `${diff >= 0 ? '+' : '−'}$${Math.abs(diff).toFixed(2)}` : '—'}
       </td>
     </tr>
     {expanded && (
@@ -1320,7 +1320,7 @@ return (
               <span className="text-lg font-mono font-semibold text-stone-100">${totalCurrentValue.toFixed(2)}</span>
               {totalDelta != null && totalPct != null && (
                 <span className={`text-sm font-mono font-semibold ${totalDelta >= 0 ? 'text-green-400' : 'text-red-400'}`}>
-                  {totalDelta >= 0 ? '+' : ''}${totalDelta.toFixed(2)} ({totalDelta >= 0 ? '▲' : '▼'}{Math.abs(totalPct).toFixed(1)}%)
+                  {totalDelta >= 0 ? '+' : '−'}${Math.abs(totalDelta).toFixed(2)} ({totalDelta >= 0 ? '▲' : '▼'}{Math.abs(totalPct).toFixed(1)}%)
                 </span>
               )}
               <span className="text-stone-700">·</span>
@@ -1357,11 +1357,11 @@ return (
             {chartView === 'gain' && currentGain != null && (
               <div className="flex items-center gap-2 flex-wrap mb-2">
                 <span className={`text-sm font-mono font-semibold ${currentGain >= 0 ? 'text-green-400' : 'text-red-400'}`}>
-                  {currentGain >= 0 ? '+' : '-'}${Math.abs(currentGain).toFixed(2)} unrealized
+                  {currentGain >= 0 ? '+' : '−'}${Math.abs(currentGain).toFixed(2)} unrealized
                 </span>
                 {gainTodayDelta != null && Math.abs(gainTodayDelta) >= 0.01 && (
                   <span className={`text-xs font-mono ${gainTodayDelta >= 0 ? 'text-green-400' : 'text-red-400'}`}>
-                    ({gainTodayDelta >= 0 ? '+' : '-'}${Math.abs(gainTodayDelta).toFixed(2)} today)
+                    ({gainTodayDelta >= 0 ? '+' : '−'}${Math.abs(gainTodayDelta).toFixed(2)} today)
                   </span>
                 )}
               </div>
@@ -1390,7 +1390,7 @@ return (
                 <p className="text-2xl font-bold font-mono text-stone-100">${totalCurrentValue.toFixed(2)}</p>
                 {totalDelta != null && totalPct != null && (
                   <p className={`text-sm font-mono font-semibold mt-0.5 ${totalDelta >= 0 ? 'text-green-400' : 'text-red-400'}`}>
-                    {totalDelta >= 0 ? '+' : ''}${totalDelta.toFixed(2)} ({totalDelta >= 0 ? '▲' : '▼'}{Math.abs(totalPct).toFixed(1)}%)
+                    {totalDelta >= 0 ? '+' : '−'}${Math.abs(totalDelta).toFixed(2)} ({totalDelta >= 0 ? '▲' : '▼'}{Math.abs(totalPct).toFixed(1)}%)
                   </p>
                 )}
               </>
@@ -1416,11 +1416,11 @@ return (
             {chartView === 'gain' && currentGain != null && (
               <div className="flex items-center gap-2 flex-wrap mb-2 px-2">
                 <span className={`text-base font-mono font-semibold ${currentGain >= 0 ? 'text-green-400' : 'text-red-400'}`}>
-                  {currentGain >= 0 ? '+' : '-'}${Math.abs(currentGain).toFixed(2)} unrealized
+                  {currentGain >= 0 ? '+' : '−'}${Math.abs(currentGain).toFixed(2)} unrealized
                 </span>
                 {gainTodayDelta != null && Math.abs(gainTodayDelta) >= 0.01 && (
                   <span className={`text-sm font-mono ${gainTodayDelta >= 0 ? 'text-green-400' : 'text-red-400'}`}>
-                    ({gainTodayDelta >= 0 ? '+' : '-'}${Math.abs(gainTodayDelta).toFixed(2)} today)
+                    ({gainTodayDelta >= 0 ? '+' : '−'}${Math.abs(gainTodayDelta).toFixed(2)} today)
                   </span>
                 )}
               </div>

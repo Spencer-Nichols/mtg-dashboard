@@ -1795,7 +1795,7 @@ export default function WishlistPage() {
               </span>
               {sealedTotalDelta != null && sealedTotalDelta !== 0 && (
                 <span className={`text-xs ${sealedTotalDelta > 0 ? 'text-green-500' : 'text-red-500'}`}>
-                  {sealedTotalDelta > 0 ? '+' : ''}${sealedTotalDelta.toFixed(2)}
+                  {sealedTotalDelta > 0 ? '+' : '−'}${Math.abs(sealedTotalDelta).toFixed(2)}
                 </span>
               )}
             </span>
@@ -1864,7 +1864,7 @@ export default function WishlistPage() {
                 </span>
                 {totalDelta != null && totalDelta !== 0 && (
                   <span className={`text-xs ${totalDelta > 0 ? 'text-green-500' : 'text-red-500'}`}>
-                    {totalDelta > 0 ? '+' : ''}${totalDelta.toFixed(2)}
+                    {totalDelta > 0 ? '+' : '−'}${Math.abs(totalDelta).toFixed(2)}
                   </span>
                 )}
               </span>
