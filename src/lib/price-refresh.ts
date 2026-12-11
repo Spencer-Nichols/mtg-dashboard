@@ -1,12 +1,13 @@
 import { createServiceClient } from '@/lib/supabase/service'
 import { ScryfallCard, getPrice, getPriceByFoilType, sleep } from '@/lib/scryfall'
-import { getCached, setCached, setManapoolPrice, getCachedPriceByFoilType, cacheKey, setCronTimestamp, CacheEntry } from '@/lib/cache'
+import { getCachedMany, setCached, setManapoolPrice, getCachedPriceByFoilType, cacheKey, setCronTimestamp, CacheEntry } from '@/lib/cache'
 import { fetchManapoolSinglePrices } from '@/lib/manapool'
 import { fetchTcgPlayerPrice } from '@/lib/tcgplayer'
 import { sendAlertEmail, type AlertItem } from '@/lib/email'
 
 const BATCH_SIZE = 75
 const BATCH_DELAY = 100
+const CACHE_READ_CHUNK = 500
 
 const ATL_MIN_DELTA = 2
 const ATL_WINDOW_MS = 24 * 60 * 60 * 1000
@@ -35,6 +36,8 @@ export interface RefreshResult {
 }
 
 export async function refreshAllPrices(): Promise<RefreshResult> {
+  const started = Date.now()
+  const elapsed = () => `${((Date.now() - started) / 1000).toFixed(1)}s`
   const supabase = createServiceClient()
 
   const [{ data: binderRows }, { data: wishlistRows }] = await Promise.all([
@@ -76,6 +79,7 @@ export async function refreshAllPrices(): Promise<RefreshResult> {
     if (i > 0) await sleep(BATCH_DELAY)
     const batch = identifiers.slice(i, i + BATCH_SIZE)
     const { data: cards } = await fetchCollection(batch)
+    const writes: Promise<void>[] = []
 
     for (const scryfallCard of cards) {
       const key = idToKey.get(scryfallCard.id)
@@ -88,16 +92,27 @@ export async function refreshAllPrices(): Promise<RefreshResult> {
       const foilPrice = getPrice(scryfallCard, true)
       const etchedPrice = getPriceByFoilType(scryfallCard, 'etched')
       const imageUrl = scryfallCard.image_uris?.normal ?? scryfallCard.card_faces?.[0]?.image_uris?.normal ?? null
-      await setCached(key, price, foilPrice, imageUrl, {
+      writes.push(setCached(key, price, foilPrice, imageUrl, {
         setName: scryfallCard.set_name ?? undefined,
         setCode: scryfallCard.set ?? undefined,
         rarity: scryfallCard.rarity ?? undefined,
         typeLine: scryfallCard.type_line ?? undefined,
         etchedPrice,
-      })
+      }))
       fetched++
     }
+    await Promise.all(writes)
   }
+  console.log(`[refresh-prices] scryfall + cache writes done: ${fetched}/${identifiers.length} cards, ${elapsed()}`)
+
+  const allKeys = [...uniqueCards.keys()]
+  const cacheByKey = new Map<string, CacheEntry | null>()
+  for (let i = 0; i < allKeys.length; i += CACHE_READ_CHUNK) {
+    const chunk = allKeys.slice(i, i + CACHE_READ_CHUNK)
+    const entries = await getCachedMany(chunk)
+    chunk.forEach((key, j) => cacheByKey.set(key, entries[j]))
+  }
+  console.log(`[refresh-prices] cache reads done: ${allKeys.length} keys, ${elapsed()}`)
 
   // Backfill tcgplayer_id for wishlist cards that are missing it
   const wishlistBackfill = (wishlistRows ?? []).filter(
@@ -121,7 +136,7 @@ export async function refreshAllPrices(): Promise<RefreshResult> {
   for (const row of binderRows ?? []) {
     userCounts.set(row.user_id, (userCounts.get(row.user_id) ?? 0) + 1)
     const key = cacheKey(row.base_name, row.scryfall_id ?? row.set_code ?? '')
-    const cached = await getCached(key)
+    const cached = cacheByKey.get(key) ?? null
     const cachedPrice = cached ? getCachedPriceByFoilType(cached, row.foil_type ?? 'none') : null
     const price = cachedPrice ?? row.snapshot_price ?? 0
     userTotals.set(row.user_id, (userTotals.get(row.user_id) ?? 0) + price)
@@ -144,14 +159,16 @@ export async function refreshAllPrices(): Promise<RefreshResult> {
 
     const lastTotal = lastEntry?.total ?? null
     if (lastTotal === null || Math.abs(newTotal - lastTotal) >= HISTORY_MIN_DELTA) {
-      await supabase.from('binder_history').insert({
+      const { error } = await supabase.from('binder_history').insert({
         user_id: userId,
         date: today,
         total: newTotal,
         card_count: userCounts.get(userId) ?? null,
       })
+      if (error) console.error(`[refresh-prices] binder_history insert failed for ${userId}:`, error.message)
     }
   }
+  console.log(`[refresh-prices] binder history done: ${userTotals.size} users, ${elapsed()}`)
 
   if (binderCardHistory.length > 0) {
     await supabase.from('binder_card_history').upsert(binderCardHistory, { onConflict: 'user_id,display_name,date' })
@@ -181,7 +198,7 @@ export async function refreshAllPrices(): Promise<RefreshResult> {
   const wishlistRowPrices = new Map<string, { price: number; imageUrl: string | null; setName: string | null }>()
   for (const row of wishlistRows ?? []) {
     const key = cacheKey(row.name, row.scryfall_id ?? row.set_code ?? '')
-    const cached = await getCached(key)
+    const cached = cacheByKey.get(key) ?? null
     if (!cached || cached.price == null) continue
     const scryfallPrice = cached.price
     const manapoolPrice = row.scryfall_id ? (manapoolPrices.get(row.scryfall_id)?.price ?? null) : null
@@ -312,6 +329,7 @@ export async function refreshAllPrices(): Promise<RefreshResult> {
   }
 
   await setCronTimestamp()
+  console.log(`[refresh-prices] finished, ${elapsed()}`)
 
   return {
     binderCount: binderRows?.length ?? 0,
