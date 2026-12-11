@@ -1693,7 +1693,7 @@ export default function WishlistPage() {
               {visibleAtl.map(item => {
                 const name = item.productName.includes(' - ') ? item.productName.slice(item.productName.indexOf(' - ') + 3) : item.productName
                 const currentPrice = sealedResults.get(item.id)?.currentPrice
-                const pct = currentPrice != null && item.snapshotPrice > 0 ? (currentPrice - item.snapshotPrice) / item.snapshotPrice : null
+                const pct = currentPrice != null && item.snapshotPrice > 0 ? ((currentPrice - item.snapshotPrice) / item.snapshotPrice) * 100 : null
                 const saved = currentPrice != null ? item.snapshotPrice - currentPrice : null
                 return (
                   <div key={item.id} className="group relative bg-green-950/30 border border-green-800/50 rounded-lg px-3 py-2 overflow-hidden">
@@ -1716,7 +1716,7 @@ export default function WishlistPage() {
 
 
               {visibleAtlWishlist.map(r => {
-                const pct = r.currentPrice != null && r.snapshotPrice > 0 ? (r.currentPrice - r.snapshotPrice) / r.snapshotPrice : null
+                const pct = r.currentPrice != null && r.snapshotPrice > 0 ? ((r.currentPrice - r.snapshotPrice) / r.snapshotPrice) * 100 : null
                 const saved = r.currentPrice != null ? r.snapshotPrice - r.currentPrice : null
                 return (
                   <div key={r.displayName} className="group relative bg-green-950/30 border border-green-800/50 rounded-lg px-3 py-2 overflow-hidden">
