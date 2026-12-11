@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react'
 import CollectionChart, { type ChartEvent } from '@/components/CollectionChart'
+import PriceRefreshBar from '@/components/PriceRefreshBar'
 import type { FoilType } from '@/lib/scryfall'
 
 interface BinderEntry {
@@ -1312,7 +1313,7 @@ return (
       <div className="hidden lg:block mb-6">
         <div className="flex items-center justify-between mb-1">
           <h1 className="text-2xl font-bold text-stone-100">Binder</h1>
-          {streaming && <span className="text-sm text-stone-500">Loading… {progress}/{total}</span>}
+          {streaming && <PriceRefreshBar progress={progress} total={total} />}
         </div>
         <div className="flex items-center gap-3 flex-wrap">
           {results.size > 0 ? (
@@ -1320,7 +1321,7 @@ return (
               <span className="text-lg font-mono font-semibold text-stone-100">${totalCurrentValue.toFixed(2)}</span>
               {totalDelta != null && totalPct != null && (
                 <span className={`text-sm font-mono font-semibold ${totalDelta >= 0 ? 'text-green-400' : 'text-red-400'}`}>
-                  {totalDelta >= 0 ? '+' : '−'}${Math.abs(totalDelta).toFixed(2)} ({totalDelta >= 0 ? '▲' : '▼'}{Math.abs(totalPct).toFixed(1)}%)
+                  {totalDelta >= 0 ? '+' : '−'}${Math.abs(totalDelta).toFixed(2)} ({totalDelta >= 0 ? '▲' : '▼'}{Math.abs(totalPct).toFixed(1)}%)<span className="font-normal text-stone-400"> since added</span>
                 </span>
               )}
               <span className="text-stone-700">·</span>
@@ -1390,7 +1391,7 @@ return (
                 <p className="text-2xl font-bold font-mono text-stone-100">${totalCurrentValue.toFixed(2)}</p>
                 {totalDelta != null && totalPct != null && (
                   <p className={`text-sm font-mono font-semibold mt-0.5 ${totalDelta >= 0 ? 'text-green-400' : 'text-red-400'}`}>
-                    {totalDelta >= 0 ? '+' : '−'}${Math.abs(totalDelta).toFixed(2)} ({totalDelta >= 0 ? '▲' : '▼'}{Math.abs(totalPct).toFixed(1)}%)
+                    {totalDelta >= 0 ? '+' : '−'}${Math.abs(totalDelta).toFixed(2)} ({totalDelta >= 0 ? '▲' : '▼'}{Math.abs(totalPct).toFixed(1)}%)<span className="font-normal text-stone-400"> since added</span>
                   </p>
                 )}
               </>
@@ -1398,7 +1399,7 @@ return (
               <p className="text-sm text-stone-600">{entries.length} cards</p>
             )}
           </div>
-          {streaming && <span className="text-xs text-stone-500 shrink-0 mt-1">Loading… {progress}/{total}</span>}
+          {streaming && <span className="shrink-0 mt-1"><PriceRefreshBar progress={progress} total={total} /></span>}
         </div>
         {binderSparkValues.length >= 1 && (
           <div className="bg-stone-800/40 border-y border-stone-700 py-3">

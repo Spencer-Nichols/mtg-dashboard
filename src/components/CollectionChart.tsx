@@ -214,13 +214,16 @@ export default function CollectionChart({
             <text x={padX - 4} y={y(v) + 4} textAnchor="end" fontSize={labelFontSize} fill="#475569">{v < 0 ? `-$${Math.abs(Math.round(v))}` : `$${Math.round(v)}`}</text>
           </g>
         ))}
-        {xIndices.map(i => {
+        {xIndices.map((i, labelIndex) => {
           const d = data[i].date
           const label = compactLabels
             ? `${parseInt(d.slice(5, 7), 10)}-${parseInt(d.slice(8, 10), 10)}`
             : d.length > 10 ? `${d.slice(5, 10)} ${d.slice(11, 13)}h` : d.slice(5, 10)
+          const isFirstLabel = labelIndex === 0
+          const isLastLabel = labelIndex === xIndices.length - 1
+          const anchor = isFirstLabel ? 'start' : isLastLabel ? 'end' : 'middle'
           return (
-            <text key={i} x={x(i)} y={height + 10} textAnchor="middle" fontSize={labelFontSize} fill="#475569">
+            <text key={i} x={x(i)} y={height + 10} textAnchor={anchor} fontSize={labelFontSize} fill="#475569">
               {label}
             </text>
           )

@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useRef } from 'react'
+import PriceRefreshBar from '@/components/PriceRefreshBar'
 
 function CardImage({ src, alt, className }: { src: string | null | undefined; alt: string; className: string }) {
   const [failed, setFailed] = useState(false)
@@ -1319,7 +1320,7 @@ export default function WishlistPage() {
         </div>
         <div className="flex flex-col sm:flex-row items-end sm:items-center gap-2 sm:gap-3">
           {streaming
-            ? <span className="text-xs px-2.5 py-1 rounded-lg border border-stone-800 text-stone-500">Refreshing… {progress}/{total}</span>
+            ? <PriceRefreshBar progress={progress} total={total} />
             : <button
                 onClick={() => startStream(true)}
                 className="text-xs px-2.5 py-1 rounded-lg border border-stone-700 text-stone-500 hover:text-stone-300 hover:border-stone-500 transition-colors"

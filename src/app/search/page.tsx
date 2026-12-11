@@ -665,8 +665,10 @@ export default function SearchPage() {
       >
         {SORT_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
       </select>
-      <Chip active={ownedOnly} onClick={() => setOwnedOnly(o => !o)}>Owned only</Chip>
-      <Chip active={sortOwnedFirst} onClick={() => setSortOwnedFirst(o => !o)}>Owned first</Chip>
+      <span className="flex items-center gap-2">
+        <Chip active={ownedOnly} onClick={() => setOwnedOnly(o => !o)}>Owned only</Chip>
+        <Chip active={sortOwnedFirst} onClick={() => setSortOwnedFirst(o => !o)}>Owned first</Chip>
+      </span>
     </div>
   )
 

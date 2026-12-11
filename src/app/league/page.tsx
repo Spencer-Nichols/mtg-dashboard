@@ -120,7 +120,7 @@ export default function LeaguePage() {
   }
 
   if (error) return <p className="text-red-400 text-sm">{error}</p>
-  if (!data) return <p className="text-stone-500 text-sm">Loading league…</p>
+  if (!data) return <div className="space-y-3" aria-label="Loading"><div className="h-32 rounded-xl bg-stone-900 border border-stone-800 animate-pulse" /></div>
 
   const { league, viewer } = data
   const openPull = data.biggestPulls.find(p => p.id === openPullId)

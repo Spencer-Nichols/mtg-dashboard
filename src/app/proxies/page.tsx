@@ -52,7 +52,7 @@ export default function ProxiesPage() {
       </header>
 
       {error && <p className="text-sm text-red-400">{error}</p>}
-      {!decks && !error && <p className="text-sm text-stone-500">Loading decks…</p>}
+      {!decks && !error && <div className="space-y-3" aria-label="Loading"><div className="h-14 rounded-xl bg-stone-900 border border-stone-800 animate-pulse" /><div className="h-14 rounded-xl bg-stone-900 border border-stone-800 animate-pulse" /><div className="h-14 rounded-xl bg-stone-900 border border-stone-800 animate-pulse" /></div>}
 
       {decks && (
         <section id="proxies-decks" className="bg-stone-900 border border-stone-800 rounded-xl overflow-hidden">
