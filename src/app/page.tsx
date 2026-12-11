@@ -5,8 +5,11 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import CollectionChart, { type ChartEvent } from '@/components/CollectionChart'
 import OnboardingModal from '@/components/OnboardingModal'
-import DeckIdeasWidget from '@/components/DeckIdeasWidget'
+import dynamic from 'next/dynamic'
 import setReleases from '@/lib/set-releases.json'
+
+// Reads its localStorage cache on first render, so it must not render on the server
+const DeckIdeasWidget = dynamic(() => import('@/components/DeckIdeasWidget'), { ssr: false })
 
 interface Card {
   name: string
@@ -114,10 +117,8 @@ export default function HomePage() {
   const [topGainers, setTopGainers] = useState<HighlightCard[]>([])
   const [wishlistDrops, setWishlistDrops] = useState<HighlightCard[]>([])
   const [sealedDrops, setSealedDrops] = useState<HighlightCard[]>([])
-  const [binderHistory, setBinderHistory] = useState<HistoryPoint[]>(() => {
-    if (typeof window === 'undefined') return []
-    try { const c = localStorage.getItem(LS_HISTORY); return c ? JSON.parse(c) : [] } catch { return [] }
-  })
+  const [binderHistory, setBinderHistory] = useState<HistoryPoint[]>([])
+  const [historyReady, setHistoryReady] = useState(false)
   const [faceIndex, setFaceIndex] = useState(0)
   const [showOnboarding, setShowOnboarding] = useState(false)
   const [, setDismissedSealed] = useState<Record<number, number>>({})
@@ -149,16 +150,26 @@ export default function HomePage() {
       })
   }
 
-  useEffect(() => {
-    fetch('/api/profile').then(r => r.json()).then(d => { if (!d.onboarded) setShowOnboarding(true) })
-    fetchHighlights()
-
+  function fetchHistory() {
+    try {
+      const cached = localStorage.getItem(LS_HISTORY)
+      if (cached) {
+        setBinderHistory(JSON.parse(cached))
+        setHistoryReady(true)
+      }
+    } catch { /* ignore a corrupt cache */ }
     fetch('/api/binder/history').then(r => r.json()).then(h => {
       if (Array.isArray(h)) {
         setBinderHistory(h)
         localStorage.setItem(LS_HISTORY, JSON.stringify(h))
       }
-    })
+    }).finally(() => setHistoryReady(true))
+  }
+
+  useEffect(() => {
+    fetch('/api/profile').then(r => r.json()).then(d => { if (!d.onboarded) setShowOnboarding(true) })
+    fetchHighlights()
+    fetchHistory()
     fetch('/api/binder/events').then(r => r.json()).then(data => {
       if (Array.isArray(data)) setChartEvents(data)
     })
@@ -261,7 +272,9 @@ export default function HomePage() {
     <div className="flex flex-col gap-6">
       {showOnboarding && <OnboardingModal onDismiss={() => setShowOnboarding(false)} />}
 
-      {lastPoint ? (
+      {!historyReady ? (
+        <section className="bg-stone-900 border-2 border-amber-900/60 rounded-xl h-[330px] animate-pulse" aria-label="Loading binder value" />
+      ) : lastPoint ? (
         <section className="bg-stone-900 border-2 border-amber-900/60 rounded-xl px-5 pt-5 pb-3 sm:px-6 sm:pt-6">
           <div className="flex flex-wrap items-start gap-x-8 gap-y-4">
             <div>
