@@ -21,6 +21,7 @@ interface PasteCard {
   id: string
   displayName: string
   foilType: string
+  alreadyIn?: boolean
 }
 
 interface MissingCard {
@@ -161,6 +162,71 @@ function ChangeLabel({ history }: { history: number[] }) {
   return <span className={`font-mono ${rising ? 'text-green-400' : 'text-red-400'}`}>{rising ? '▲' : '▼'}{Math.abs(change).toFixed(1)}%</span>
 }
 
+// What the cards in the binder now were worth on each day of the history window. A card with no price
+// on a day uses its last known price, or its first one if the history starts later.
+function valueSeries(cards: BinderCard[], history: Record<string, { date: string; price: number }[]>) {
+  const dates = [...new Set(cards.flatMap(c => (history[c.displayName] ?? []).map(h => h.date.slice(0, 10))))].sort()
+  if (dates.length < 2) return []
+  const totals = dates.map(() => 0)
+  for (const c of cards) {
+    const points = history[c.displayName] ?? []
+    if (points.length === 0) {
+      dates.forEach((_, i) => { totals[i] += cardValue(c) })
+      continue
+    }
+    const byDate = new Map(points.map(h => [h.date.slice(0, 10), h.price]))
+    let price = points[0].price
+    dates.forEach((d, i) => {
+      price = byDate.get(d) ?? price
+      totals[i] += price * c.count
+    })
+  }
+  return dates.map((date, i) => ({ date, value: totals[i] }))
+}
+
+function shortDate(date: string) {
+  return new Date(`${date}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+}
+
+function ValueStrip({ value, count, series }: { value: number; count: number; series: { date: string; value: number }[] }) {
+  const hasSeries = series.length >= 2
+  const change = hasSeries ? series[series.length - 1].value - series[0].value : null
+  const changePct = change != null && series[0].value > 0 ? (change / series[0].value) * 100 : null
+  const rising = (change ?? 0) >= 0
+  const changeText = change != null && changePct != null
+    ? `${rising ? '▲' : '▼'} ${money(Math.abs(change))} · ${Math.abs(changePct).toFixed(1)}%`
+    : null
+
+  return (
+    <section aria-label="Binder value" className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-7 rounded-2xl border border-stone-800 bg-stone-900 p-4 sm:px-6 sm:py-5">
+      <div className="shrink-0">
+        <p className="hidden sm:block text-xs uppercase tracking-widest text-stone-400">Binder value</p>
+        <div className="flex items-baseline justify-between gap-3">
+          <p className="font-mono text-2xl sm:text-3xl text-stone-100">{money(value)}</p>
+          {changePct != null && <span className={`sm:hidden font-mono text-sm ${rising ? 'text-green-400' : 'text-red-400'}`}>{rising ? '▲' : '▼'} {Math.abs(changePct).toFixed(1)}%</span>}
+        </div>
+        <p className="hidden sm:block mt-0.5 text-sm text-stone-400">
+          {changeText && <><span className={`font-mono ${rising ? 'text-green-400' : 'text-red-400'}`}>{changeText}</span> last {series.length} days · </>}
+          {count} card{count === 1 ? '' : 's'}
+        </p>
+      </div>
+      {hasSeries && (
+        <div className="flex-1 min-w-0 flex flex-col gap-1">
+          <Sparkline values={series.map(p => p.value)} className="w-full h-14 sm:h-16" />
+          <div className="hidden sm:flex justify-between text-[11px] text-stone-400">
+            <span>{shortDate(series[0].date)}</span>
+            <span>{shortDate(series[series.length - 1].date)}</span>
+          </div>
+        </div>
+      )}
+      <p className="sm:hidden text-xs text-stone-400">
+        {change != null && <>{rising ? '▲' : '▼'} {money(Math.abs(change))} in {series.length} days · </>}
+        {count} card{count === 1 ? '' : 's'}
+      </p>
+    </section>
+  )
+}
+
 function CardTile({ card, history, onOpen, className = '' }: { card: BinderCard; history: number[]; onOpen: () => void; className?: string }) {
   const finish = finishLabel(card.foilType)
   const hasHistory = history.length >= 2
@@ -249,10 +315,119 @@ function TypeRow({ title, children }: { title: string; children: React.ReactNode
   )
 }
 
+interface CollectionEntry {
+  id: string
+  displayName: string
+  setCode: string
+  scryfallId: string | null
+  foilType: string
+  snapshotPrice: number
+  inBinder?: boolean
+}
+
+const MAX_RESULTS = 30
+
+function AddCardSheet({ onClose, onAdded }: { onClose: () => void; onAdded: () => void }) {
+  const [entries, setEntries] = useState<CollectionEntry[] | null>(null)
+  const [query, setQuery] = useState('')
+  const [added, setAdded] = useState<Set<string>>(new Set())
+  const [savingId, setSavingId] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    fetch('/api/binder')
+      .then(r => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then(d => setEntries(d.entries ?? []))
+      .catch(e => {
+        console.error('[binder] collection load failed', e)
+        setError('Could not load your Collection')
+        setEntries([])
+      })
+  }, [])
+
+  async function add(entry: CollectionEntry) {
+    setSavingId(entry.id)
+    setError(null)
+    const res = await fetch('/api/binder/pockets', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: entry.id, inBinder: true }),
+    })
+    setSavingId(null)
+    if (!res.ok) {
+      setError((await res.json().catch(() => ({}))).error ?? 'Could not add it')
+      return
+    }
+    setAdded(prev => new Set(prev).add(entry.id))
+    onAdded()
+  }
+
+  const needle = query.trim().toLowerCase()
+  const matches = needle
+    ? (entries ?? []).filter(e => e.displayName.toLowerCase().includes(needle)).sort((a, b) => b.snapshotPrice - a.snapshotPrice).slice(0, MAX_RESULTS)
+    : []
+
+  return (
+    <LeagueModal title="Add to binder" onClose={onClose}>
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor="binder-add-search" className="text-xs text-stone-400">Search your Collection</label>
+        <input
+          id="binder-add-search"
+          type="search"
+          autoFocus
+          value={query}
+          onChange={e => setQuery(e.target.value)}
+          placeholder="Card name"
+          className="h-11 rounded-lg border border-stone-700 bg-stone-800 px-3 text-base text-stone-100 placeholder-stone-500 focus:outline-none focus:border-amber-600"
+        />
+      </div>
+      <ModalError error={error} />
+      {entries === null && <p className="text-sm text-stone-400">Loading your Collection…</p>}
+      {entries && needle && matches.length === 0 && <p className="text-sm text-stone-400">No cards in your Collection match “{query.trim()}”.</p>}
+      {matches.length > 0 && (
+        <ul className="-mx-5 border-t border-stone-800">
+          {matches.map(e => {
+            const inBinder = e.inBinder || added.has(e.id)
+            const finish = finishLabel(e.foilType)
+            return (
+              <li key={e.id} className="flex items-center gap-3 px-5 py-2 border-b border-stone-800">
+                <div className="w-9 aspect-[5/7] rounded bg-stone-800 overflow-hidden shrink-0">
+                  {e.scryfallId && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={`https://api.scryfall.com/cards/${e.scryfallId}?format=image&version=small`} alt="" loading="lazy" className="w-full h-full object-cover" />
+                  )}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm text-stone-100 truncate">{e.displayName}</p>
+                  <p className="text-xs text-stone-400 font-mono">{e.setCode.toUpperCase()}{finish && ` · ${finish}`}</p>
+                </div>
+                <span className="w-20 text-right text-sm font-mono text-stone-200">{money(e.snapshotPrice)}</span>
+                {inBinder ? (
+                  <span className="w-24 text-center text-sm text-stone-400">✓ In binder</span>
+                ) : (
+                  <button
+                    onClick={() => add(e)}
+                    disabled={savingId === e.id}
+                    className="w-24 min-h-10 rounded-lg border border-amber-700/60 bg-amber-950/60 text-sm font-semibold text-amber-200 hover:bg-amber-900/60 disabled:opacity-50 transition-colors"
+                  >
+                    {savingId === e.id ? 'Adding…' : 'Add'}
+                  </button>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      <p className="text-xs text-stone-500">Only cards in your Collection show here. Not there yet? Add it on the <Link href="/collection" className="text-amber-500 hover:text-amber-400">Collection</Link> page first.</p>
+    </LeagueModal>
+  )
+}
+
 function PasteModal({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
   const [text, setText] = useState('')
   const [preview, setPreview] = useState<PastePreview | null>(null)
   const [addMissing, setAddMissing] = useState(true)
+  const [mode, setMode] = useState<'add' | 'replace'>('add')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -262,7 +437,7 @@ function PasteModal({ onClose, onSaved }: { onClose: () => void; onSaved: () => 
     const res = await fetch('/api/binder/pockets/paste', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text, confirm, addMissing }),
+      body: JSON.stringify({ text, confirm, addMissing, mode }),
     })
     const data = await res.json().catch(() => ({}))
     setBusy(false)
@@ -274,19 +449,38 @@ function PasteModal({ onClose, onSaved }: { onClose: () => void; onSaved: () => 
     else setPreview(data)
   }
 
-  const totalInBinder = preview ? preview.matched.length + (addMissing ? preview.missing.length : 0) : 0
+  const missingCount = preview && addMissing ? preview.missing.length : 0
+  const totalInBinder = preview ? preview.matched.length + missingCount : 0
+  const newToBinder = preview ? preview.matched.filter(c => !c.alreadyIn).length + missingCount : 0
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm" onClick={busy ? undefined : onClose}>
       <div className="bg-stone-900 border border-stone-700 rounded-2xl w-full max-w-lg md:max-w-2xl max-h-[90vh] flex flex-col overflow-hidden" onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between px-5 py-4 border-b border-stone-800">
-          <p className="font-semibold text-stone-100">{preview ? 'Check your binder' : 'Paste what’s in your binder'}</p>
+          <p className="font-semibold text-stone-100">{preview ? 'Check your binder' : 'Paste cards'}</p>
           <button onClick={onClose} disabled={busy} aria-label="Close" className="text-stone-500 hover:text-stone-200 text-xl leading-none">×</button>
         </div>
 
         <div className="p-5 flex flex-col gap-4 overflow-y-auto">
           {!preview ? (
             <>
+              <div role="radiogroup" aria-label="What the paste does" className="grid grid-cols-2 gap-2">
+                {([
+                  ['add', 'Add to binder', 'Keeps what’s there'],
+                  ['replace', 'Replace binder', 'Binder matches the list exactly'],
+                ] as const).map(([value, title, hint]) => (
+                  <button
+                    key={value}
+                    role="radio"
+                    aria-checked={mode === value}
+                    onClick={() => setMode(value)}
+                    className={`text-left rounded-xl border px-3 py-2.5 transition-colors ${mode === value ? 'border-amber-600 bg-amber-950/50 text-amber-200' : 'border-stone-700 text-stone-200 hover:border-stone-500'}`}
+                  >
+                    <span className="block text-sm font-semibold">{title}</span>
+                    <span className={`block text-xs ${mode === value ? 'text-stone-200' : 'text-stone-400'}`}>{hint}</span>
+                  </button>
+                ))}
+              </div>
               <textarea
                 autoFocus
                 value={text}
@@ -296,12 +490,14 @@ function PasteModal({ onClose, onSaved }: { onClose: () => void; onSaved: () => 
                 placeholder={'1 Sol Ring (CMM) 410 *F*\n1 The One Ring (LTR) 246\n1 Rhystic Study (PCY) 45 *E*\n…'}
                 className="bg-stone-800 border border-stone-700 rounded-lg px-3 py-2.5 text-sm font-mono text-stone-100 placeholder-stone-600 focus:outline-none focus:border-amber-600"
               />
-              <p className="text-xs text-stone-500">One card per line: name, set code in brackets, collector number. Add *F* for foil or *E* for etched. The quantity in front is optional. Saving replaces what’s in your binder now.</p>
+              <p className="text-xs text-stone-500">One card per line: name, set code in brackets, collector number. Add *F* for foil or *E* for etched. The quantity in front is optional.</p>
             </>
           ) : (
             <>
               <p className="text-sm text-stone-300">
-                <span className="font-semibold text-stone-100">{totalInBinder}</span> cards will be in your binder.
+                {mode === 'replace'
+                  ? <><span className="font-semibold text-stone-100">{totalInBinder}</span> cards will be in your binder.</>
+                  : <><span className="font-semibold text-stone-100">{newToBinder}</span> card{newToBinder === 1 ? '' : 's'} will be added to your binder{totalInBinder > newToBinder && ` (${totalInBinder - newToBinder} already there)`}.</>}
               </p>
 
               {preview.missing.length > 0 && (
@@ -374,6 +570,7 @@ export default function BinderPage() {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
   const [selected, setSelected] = useState<BinderCard | null>(null)
   const [pasting, setPasting] = useState(false)
+  const [adding, setAdding] = useState(false)
 
   async function load() {
     const res = await fetch('/api/binder/pockets')
@@ -416,21 +613,26 @@ export default function BinderPage() {
       <div className="flex items-end justify-between gap-3 flex-wrap">
         <div>
           <h1 className="text-2xl font-bold text-stone-100">Binder</h1>
-          {cards && cards.length > 0 && (
-            <p className="text-sm text-stone-400">
-              <span className="font-mono font-semibold text-stone-100">{money(totalValue)}</span> · {totalCount} card{totalCount === 1 ? '' : 's'}
-            </p>
-          )}
         </div>
-        <button
-          onClick={() => setPasting(true)}
-          className="min-h-10 text-sm font-semibold px-4 rounded-lg border border-amber-800/60 text-amber-500 hover:border-amber-500 hover:text-amber-400 transition-colors"
-        >
-          Paste list
-        </button>
+        <div className="flex gap-2">
+          <button
+            onClick={() => setAdding(true)}
+            className="min-h-10 text-sm font-semibold px-4 rounded-lg border border-amber-700/60 bg-amber-950/60 text-amber-200 hover:bg-amber-900/60 transition-colors"
+          >
+            + Add card
+          </button>
+          <button
+            onClick={() => setPasting(true)}
+            className="min-h-10 text-sm font-semibold px-4 rounded-lg border border-amber-800/60 text-amber-500 hover:border-amber-500 hover:text-amber-400 transition-colors"
+          >
+            Paste list
+          </button>
+        </div>
       </div>
 
       {error && <p className="text-sm text-red-400">{error}</p>}
+
+      {cards && cards.length > 0 && <ValueStrip value={totalValue} count={totalCount} series={valueSeries(cards, history)} />}
 
       {cards === null && (
         <div className="flex flex-col gap-3" aria-label="Loading binder">
@@ -487,6 +689,7 @@ export default function BinderPage() {
           }}
         />
       )}
+      {adding && <AddCardSheet onClose={() => setAdding(false)} onAdded={load} />}
       {pasting && (
         <PasteModal
           onClose={() => setPasting(false)}

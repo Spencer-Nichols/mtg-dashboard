@@ -100,9 +100,11 @@ async function matchPaste(text: string, rows: CollectionRow[]) {
   return { matched, missing: [...missing.values()], unresolved, removed }
 }
 
-// Without confirm: preview what a paste would do. With confirm: make the binder match the paste.
+// Without confirm: preview what a paste would do. With confirm: apply it.
+// mode 'add' marks the pasted cards and leaves the rest; 'replace' makes the binder match the paste exactly.
 export async function POST(req: NextRequest) {
-  const { text, confirm, addMissing } = await req.json().catch(() => ({}))
+  const { text, confirm, addMissing, mode } = await req.json().catch(() => ({}))
+  const replace = mode === 'replace'
   if (typeof text !== 'string' || !text.trim()) return NextResponse.json({ error: 'Paste a card list first' }, { status: 400 })
 
   const supabase = await createClient()
@@ -120,11 +122,12 @@ export async function POST(req: NextRequest) {
   const rows = (data ?? []) as CollectionRow[]
 
   const result = await matchPaste(text, rows)
+  const leaving = replace ? result.removed : []
   const preview = {
-    matched: result.matched.map(r => ({ id: r.id, displayName: r.display_name, foilType: r.foil_type ?? 'none' })),
+    matched: result.matched.map(r => ({ id: r.id, displayName: r.display_name, foilType: r.foil_type ?? 'none', alreadyIn: r.in_binder })),
     missing: result.missing,
     unresolved: result.unresolved,
-    removed: result.removed.map(r => ({ id: r.id, displayName: r.display_name, foilType: r.foil_type ?? 'none' })),
+    removed: leaving.map(r => ({ id: r.id, displayName: r.display_name, foilType: r.foil_type ?? 'none' })),
   }
   if (!confirm) return NextResponse.json(preview)
 
@@ -137,7 +140,7 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  const removedIds = result.removed.map(r => r.id)
+  const removedIds = leaving.map(r => r.id)
   const matchedIds = result.matched.map(r => r.id)
   if (removedIds.length > 0) {
     const { error: e } = await supabase.from('binder_cards').update({ in_binder: false }).eq('user_id', user.id).in('id', removedIds)
@@ -166,6 +169,6 @@ export async function POST(req: NextRequest) {
     if (e) return NextResponse.json({ error: e.message }, { status: 500 })
   }
 
-  console.log(`[binder/paste] applied: ${matchedIds.length} marked, ${removedIds.length} unmarked, ${toAdd.length} added to collection`)
+  console.log(`[binder/paste] applied (${replace ? 'replace' : 'add'}): ${matchedIds.length} marked, ${removedIds.length} unmarked, ${toAdd.length} added to collection`)
   return NextResponse.json({ ...preview, applied: true, added: toAdd.length })
 }
