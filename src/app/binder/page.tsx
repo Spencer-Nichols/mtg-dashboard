@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import LeagueModal, { ModalError, PrimaryButton } from '@/components/league/LeagueModal'
 import { Sparkline, percentChange } from '@/components/league/PullSheet'
@@ -307,56 +307,6 @@ function CardTile({ card, history, onOpen, className = '' }: { card: BinderCard;
 }
 
 // Phones get a 2-across grid; desktop gets one sideways row with arrows and edge fades while there's more to scroll
-function TypeRow({ title, children }: { title: string; children: React.ReactNode }) {
-  const rowRef = useRef<HTMLDivElement>(null)
-  const [edges, setEdges] = useState({ left: false, right: false })
-
-  const updateEdges = useCallback(() => {
-    const row = rowRef.current
-    if (!row) return
-    const left = row.scrollLeft > 4
-    const right = row.scrollLeft + row.clientWidth < row.scrollWidth - 4
-    setEdges(prev => (prev.left === left && prev.right === right ? prev : { left, right }))
-  }, [])
-
-  useEffect(() => {
-    const row = rowRef.current
-    if (!row) return
-    updateEdges()
-    const observer = new ResizeObserver(updateEdges)
-    observer.observe(row)
-    return () => observer.disconnect()
-  }, [updateEdges])
-
-  function scrollBy(direction: 1 | -1) {
-    const row = rowRef.current
-    if (!row) return
-    row.scrollBy({ left: direction * row.clientWidth * 0.8, behavior: 'smooth' })
-  }
-
-  const arrowClass = 'hidden sm:flex absolute top-1/2 -translate-y-1/2 z-10 w-11 h-11 items-center justify-center rounded-full bg-stone-900/95 border border-stone-700 text-stone-100 text-xl shadow-lg hover:border-amber-600 hover:text-amber-300 transition-colors'
-
-  return (
-    <div className="relative">
-      <div ref={rowRef} onScroll={updateEdges} className="grid grid-cols-2 gap-3 sm:flex sm:gap-3.5 sm:overflow-x-auto sm:pb-2 sm:[scrollbar-width:thin]">
-        {children}
-      </div>
-      {edges.left && (
-        <>
-          <span aria-hidden className="hidden sm:block absolute inset-y-0 left-0 w-16 bg-gradient-to-r from-stone-950 to-transparent pointer-events-none" />
-          <button onClick={() => scrollBy(-1)} aria-label={`Scroll ${title} left`} className={`${arrowClass} left-1`}>‹</button>
-        </>
-      )}
-      {edges.right && (
-        <>
-          <span aria-hidden className="hidden sm:block absolute inset-y-0 right-0 w-16 bg-gradient-to-l from-stone-950 to-transparent pointer-events-none" />
-          <button onClick={() => scrollBy(1)} aria-label={`Scroll ${title} right`} className={`${arrowClass} right-1`}>›</button>
-        </>
-      )}
-    </div>
-  )
-}
-
 interface CollectionEntry {
   id: string
   displayName: string
@@ -711,11 +661,11 @@ export default function BinderPage() {
               </button>
             </h2>
             {open && (
-              <TypeRow title={g.title}>
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4">
                 {g.cards.map(c => (
-                  <CardTile key={c.id} card={c} history={historyFor(c)} onOpen={() => setSelected(c)} className="w-full sm:w-40 sm:flex-none" />
+                  <CardTile key={c.id} card={c} history={historyFor(c)} onOpen={() => setSelected(c)} />
                 ))}
-              </TypeRow>
+              </div>
             )}
           </section>
         )
