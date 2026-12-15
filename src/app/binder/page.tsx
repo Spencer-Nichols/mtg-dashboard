@@ -468,7 +468,7 @@ function AddCardSheet({ onClose, onAdded }: { onClose: () => void; onAdded: () =
 function PasteModal({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
   const [text, setText] = useState('')
   const [preview, setPreview] = useState<PastePreview | null>(null)
-  const [addMissing, setAddMissing] = useState(true)
+  const [addMissing, setAddMissing] = useState(false)
   const [mode, setMode] = useState<'add' | 'replace'>('add')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
