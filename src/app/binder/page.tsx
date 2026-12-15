@@ -88,6 +88,48 @@ function groupCards(cards: BinderCard[]) {
     })
 }
 
+function ClearBinderModal({ count, onClose, onCleared }: { count: number; onClose: () => void; onCleared: () => void }) {
+  const [clearing, setClearing] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function clear() {
+    setClearing(true)
+    setError(null)
+    const res = await fetch('/api/binder/pockets', { method: 'DELETE' })
+    setClearing(false)
+    if (!res.ok) {
+      setError((await res.json().catch(() => ({}))).error ?? 'Could not clear the binder')
+      return
+    }
+    onCleared()
+  }
+
+  return (
+    <LeagueModal title="Clear binder?" busy={clearing} onClose={onClose}>
+      <p className="text-sm text-stone-300">
+        All {count} card{count === 1 ? '' : 's'} come out of the binder. They stay in your Collection.
+      </p>
+      <ModalError error={error} />
+      <div className="flex flex-col-reverse sm:flex-row gap-2">
+        <button
+          onClick={onClose}
+          disabled={clearing}
+          className="w-full px-4 py-3 rounded-xl text-sm font-medium border border-stone-700 text-stone-200 hover:border-stone-500 disabled:opacity-50 transition-colors"
+        >
+          Cancel
+        </button>
+        <button
+          onClick={clear}
+          disabled={clearing}
+          className="w-full px-4 py-3 rounded-xl text-sm font-medium bg-red-950/60 border border-red-800/60 text-red-200 hover:bg-red-900/60 disabled:opacity-50 transition-colors"
+        >
+          {clearing ? 'Clearing…' : 'Clear binder'}
+        </button>
+      </div>
+    </LeagueModal>
+  )
+}
+
 function CardSheet({ card, history, onClose, onRemoved }: { card: BinderCard; history: number[]; onClose: () => void; onRemoved: () => void }) {
   const [removing, setRemoving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -571,6 +613,7 @@ export default function BinderPage() {
   const [selected, setSelected] = useState<BinderCard | null>(null)
   const [pasting, setPasting] = useState(false)
   const [adding, setAdding] = useState(false)
+  const [clearing, setClearing] = useState(false)
 
   async function load() {
     const res = await fetch('/api/binder/pockets')
@@ -678,6 +721,27 @@ export default function BinderPage() {
         )
       })}
 
+      {cards && cards.length > 0 && (
+        <div className="flex justify-center pt-6 border-t border-stone-800">
+          <button
+            onClick={() => setClearing(true)}
+            className="min-h-10 px-4 text-sm text-stone-400 hover:text-red-400 transition-colors"
+          >
+            Clear binder
+          </button>
+        </div>
+      )}
+
+      {clearing && (
+        <ClearBinderModal
+          count={totalCount}
+          onClose={() => setClearing(false)}
+          onCleared={() => {
+            setClearing(false)
+            setCards([])
+          }}
+        />
+      )}
       {selected && (
         <CardSheet
           card={selected}

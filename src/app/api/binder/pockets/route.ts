@@ -91,3 +91,23 @@ export async function PATCH(req: NextRequest) {
 
   return NextResponse.json({ ok: true })
 }
+
+export async function DELETE() {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
+  const { data, error } = await supabase
+    .from('binder_cards')
+    .update({ in_binder: false })
+    .eq('user_id', user.id)
+    .eq('in_binder', true)
+    .select('id')
+
+  if (error) {
+    console.error('[binder/pockets] clear failed:', error.message)
+    return NextResponse.json({ error: error.message }, { status: 500 })
+  }
+  console.log(`[binder/pockets] cleared ${data?.length ?? 0} cards for ${user.id}`)
+  return NextResponse.json({ ok: true, cleared: data?.length ?? 0 })
+}
