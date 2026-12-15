@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import LeagueModal, { ModalError, PrimaryButton } from '@/components/league/LeagueModal'
 import { Sparkline, percentChange } from '@/components/league/PullSheet'
@@ -58,7 +58,7 @@ const FOIL_SHEEN = 'linear-gradient(115deg, transparent 30%, rgba(167,139,250,0.
 const FOIL_RING = 'ring-1 ring-violet-400/40'
 
 function money(n: number | null) {
-  return n == null ? '—' : `$${n.toFixed(2)}`
+  return n == null ? '—' : `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
 
 function finishLabel(foilType: string) {
@@ -195,6 +195,57 @@ function CardTile({ card, history, onOpen, className = '' }: { card: BinderCard;
         </span>
       )}
     </button>
+  )
+}
+
+// Phones get a 2-across grid; desktop gets one sideways row with arrows and edge fades while there's more to scroll
+function TypeRow({ title, children }: { title: string; children: React.ReactNode }) {
+  const rowRef = useRef<HTMLDivElement>(null)
+  const [edges, setEdges] = useState({ left: false, right: false })
+
+  const updateEdges = useCallback(() => {
+    const row = rowRef.current
+    if (!row) return
+    const left = row.scrollLeft > 4
+    const right = row.scrollLeft + row.clientWidth < row.scrollWidth - 4
+    setEdges(prev => (prev.left === left && prev.right === right ? prev : { left, right }))
+  }, [])
+
+  useEffect(() => {
+    const row = rowRef.current
+    if (!row) return
+    updateEdges()
+    const observer = new ResizeObserver(updateEdges)
+    observer.observe(row)
+    return () => observer.disconnect()
+  }, [updateEdges])
+
+  function scrollBy(direction: 1 | -1) {
+    const row = rowRef.current
+    if (!row) return
+    row.scrollBy({ left: direction * row.clientWidth * 0.8, behavior: 'smooth' })
+  }
+
+  const arrowClass = 'hidden sm:flex absolute top-1/2 -translate-y-1/2 z-10 w-11 h-11 items-center justify-center rounded-full bg-stone-900/95 border border-stone-700 text-stone-100 text-xl shadow-lg hover:border-amber-600 hover:text-amber-300 transition-colors'
+
+  return (
+    <div className="relative">
+      <div ref={rowRef} onScroll={updateEdges} className="grid grid-cols-2 gap-3 sm:flex sm:gap-3.5 sm:overflow-x-auto sm:pb-2 sm:[scrollbar-width:thin]">
+        {children}
+      </div>
+      {edges.left && (
+        <>
+          <span aria-hidden className="hidden sm:block absolute inset-y-0 left-0 w-16 bg-gradient-to-r from-stone-950 to-transparent pointer-events-none" />
+          <button onClick={() => scrollBy(-1)} aria-label={`Scroll ${title} left`} className={`${arrowClass} left-1`}>‹</button>
+        </>
+      )}
+      {edges.right && (
+        <>
+          <span aria-hidden className="hidden sm:block absolute inset-y-0 right-0 w-16 bg-gradient-to-l from-stone-950 to-transparent pointer-events-none" />
+          <button onClick={() => scrollBy(1)} aria-label={`Scroll ${title} right`} className={`${arrowClass} right-1`}>›</button>
+        </>
+      )}
+    </div>
   )
 }
 
@@ -357,8 +408,6 @@ export default function BinderPage() {
   const groups = groupCards(cards ?? [])
   const totalCount = groups.reduce((n, g) => n + g.count, 0)
   const totalValue = groups.reduce((sum, g) => sum + g.value, 0)
-  const mostValuable = [...(cards ?? [])].sort((a, b) => (b.price ?? -1) - (a.price ?? -1)).slice(0, 4)
-  const showMostValuable = (cards?.length ?? 0) > 4
   const historyFor = (c: BinderCard) => (history[c.displayName] ?? []).map(h => h.price)
   const selectedHistory = selected ? historyFor(selected) : []
 
@@ -385,8 +434,8 @@ export default function BinderPage() {
 
       {cards === null && (
         <div className="flex flex-col gap-3" aria-label="Loading binder">
-          <div className="h-80 bg-stone-900 border border-stone-800 rounded-2xl animate-pulse" />
-          <div className="h-56 bg-stone-900 border border-stone-800 rounded-xl animate-pulse" />
+          <div className="h-64 bg-stone-900 border border-stone-800 rounded-xl animate-pulse" />
+          <div className="h-64 bg-stone-900 border border-stone-800 rounded-xl animate-pulse" />
         </div>
       )}
 
@@ -400,20 +449,6 @@ export default function BinderPage() {
         </div>
       )}
 
-      {showMostValuable && (
-        <section aria-labelledby="most-valuable" className="rounded-2xl border border-stone-800 bg-stone-900 bg-[radial-gradient(ellipse_at_50%_0%,rgba(180,83,9,0.18),transparent_65%)] p-4 sm:p-6">
-          <h2 id="most-valuable" className="mb-3 sm:mb-4 text-xs sm:text-sm font-semibold uppercase tracking-widest text-amber-400">Most valuable</h2>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-6">
-            {mostValuable.map(c => (
-              <div key={c.id} className="flex flex-col gap-2 min-w-0">
-                <CardTile card={c} history={historyFor(c)} onOpen={() => setSelected(c)} className="w-full rounded-xl" />
-                <p className="text-sm text-stone-200 truncate">{c.displayName}</p>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
       {groups.map(g => {
         const open = !collapsed.has(g.title)
         return (
@@ -422,18 +457,20 @@ export default function BinderPage() {
               <button
                 onClick={() => toggleGroup(g.title)}
                 aria-expanded={open}
-                className="min-h-11 flex items-center gap-2 text-xs text-stone-300 uppercase tracking-widest hover:text-stone-100 transition-colors"
+                className="min-h-11 flex items-center gap-2.5 text-base sm:text-lg text-stone-100 uppercase tracking-wider hover:text-amber-200 transition-colors"
               >
-                <span aria-hidden className={`text-stone-500 transition-transform ${open ? '' : '-rotate-90'}`}>▾</span>
-                {g.title} <span className="text-stone-500">· {g.count} · <span className="font-mono normal-case tracking-normal text-amber-400/90">{money(g.value)}</span></span>
+                <span aria-hidden className={`text-stone-500 text-sm transition-transform ${open ? '' : '-rotate-90'}`}>▾</span>
+                {g.title}
+                <span className="font-sans normal-case tracking-normal text-sm text-stone-400">{g.count} card{g.count === 1 ? '' : 's'}</span>
+                <span className="font-mono normal-case tracking-normal text-sm text-amber-400">{money(g.value)}</span>
               </button>
             </h2>
             {open && (
-              <div className="grid grid-cols-2 gap-3 sm:flex sm:gap-3.5 sm:overflow-x-auto sm:pb-2">
+              <TypeRow title={g.title}>
                 {g.cards.map(c => (
                   <CardTile key={c.id} card={c} history={historyFor(c)} onOpen={() => setSelected(c)} className="w-full sm:w-40 sm:flex-none" />
                 ))}
-              </div>
+              </TypeRow>
             )}
           </section>
         )
