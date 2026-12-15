@@ -269,44 +269,33 @@ function ValueStrip({ value, count, series }: { value: number; count: number; se
   )
 }
 
-function CardTile({ card, history, onOpen, className = '' }: { card: BinderCard; history: number[]; onOpen: () => void; className?: string }) {
+function CardTile({ card, history, onOpen }: { card: BinderCard; history: number[]; onOpen: () => void }) {
   const finish = finishLabel(card.foilType)
-  const hasHistory = history.length >= 2
+  const extras = [finish, card.count > 1 ? `${card.count}×` : null].filter(Boolean).join(' · ')
   return (
     <button
       onClick={onOpen}
-      aria-label={`${card.displayName}, ${money(card.price)}${finish ? `, ${finish}` : ''}`}
-      className={`group relative aspect-[5/7] bg-stone-800 rounded-lg overflow-hidden border border-stone-800 hover:border-amber-700/70 shadow-lg shadow-black/40 transition-colors ${className}`}
+      aria-label={`${card.displayName}, ${money(card.price)}${extras ? `, ${extras}` : ''}`}
+      className="group flex flex-col gap-1.5 text-left min-w-0"
     >
-      {card.imageUrl ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={card.imageUrl} alt="" loading="lazy" className="w-full h-full object-cover" />
-      ) : (
-        <span className="absolute inset-0 flex items-center justify-center p-2 text-center text-xs text-stone-400">{card.displayName}</span>
-      )}
-      {finish && <span aria-hidden className="absolute inset-0 pointer-events-none" style={{ background: FOIL_SHEEN }} />}
-      {card.count > 1 && (
-        <span className="absolute top-1.5 left-1.5 text-[11px] font-bold font-mono bg-stone-950/85 text-stone-100 rounded px-1.5 py-0.5">{card.count}×</span>
-      )}
-      <span className={`absolute left-1.5 bottom-1.5 flex items-center gap-1 bg-stone-950/85 rounded-md px-1.5 py-0.5 text-[11px] sm:text-xs font-mono text-stone-100 transition-opacity ${hasHistory ? 'group-hover:opacity-0' : ''}`}>
-        {money(card.price)}
-        {finish && <span className="font-sans text-amber-400">{finish}</span>}
+      <span className={`relative block w-full aspect-[5/7] bg-stone-800 rounded-lg overflow-hidden border border-stone-800 group-hover:border-amber-700/70 shadow-lg shadow-black/40 transition-colors ${finish ? FOIL_RING : ''}`}>
+        {card.imageUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={card.imageUrl} alt="" loading="lazy" className="w-full h-full object-cover" />
+        ) : (
+          <span className="absolute inset-0 flex items-center justify-center p-2 text-center text-xs text-stone-400">{card.displayName}</span>
+        )}
+        {finish && <span aria-hidden className="absolute inset-0 pointer-events-none" style={{ background: FOIL_SHEEN }} />}
       </span>
-      {hasHistory && (
-        <span aria-hidden className="absolute inset-x-0 bottom-0 flex flex-col gap-1 px-2 pb-2 pt-2 bg-stone-950/95 border-t border-stone-700 shadow-[0_-8px_16px_rgba(12,10,9,0.6)] opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
-          <span className="flex items-baseline justify-between gap-2 text-xs">
-            <span className="font-mono text-stone-100">{money(card.price)}</span>
-            <ChangeLabel history={history} />
-          </span>
-          <Sparkline values={history} className="w-full h-8" />
-          <span className="text-[10px] text-stone-400 text-left">Last 14 days</span>
-        </span>
-      )}
+      <span className="flex items-baseline justify-between gap-2 px-0.5 text-sm">
+        <span className="font-mono text-stone-100">{money(card.price)}</span>
+        <span className="text-xs"><ChangeLabel history={history} /></span>
+      </span>
+      {extras && <span className="-mt-1 px-0.5 text-xs text-stone-400">{extras}</span>}
     </button>
   )
 }
 
-// Phones get a 2-across grid; desktop gets one sideways row with arrows and edge fades while there's more to scroll
 interface CollectionEntry {
   id: string
   displayName: string
