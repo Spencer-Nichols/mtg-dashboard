@@ -52,6 +52,7 @@ export async function GET() {
     return {
       id: r.id,
       displayName: r.display_name,
+      baseName: r.base_name,
       setCode: r.set_code ?? '',
       setName: entry?.setName ?? null,
       foilType: r.foil_type ?? 'none',

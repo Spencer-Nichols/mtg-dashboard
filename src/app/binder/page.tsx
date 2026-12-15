@@ -4,10 +4,12 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import LeagueModal, { ModalError, PrimaryButton } from '@/components/league/LeagueModal'
 import { Sparkline, percentChange } from '@/components/league/PullSheet'
+import OracleText from '@/components/OracleText'
 
 interface BinderCard {
   id: string
   displayName: string
+  baseName: string
   setCode: string
   setName: string | null
   foilType: string
@@ -178,6 +180,7 @@ function CardSheet({ card, history, onClose, onRemoved }: { card: BinderCard; hi
               </>
             )}
           </dl>
+          <OracleText name={card.baseName} />
           {history.length >= 2 && (
             <div className="flex flex-col gap-1">
               <span className="flex items-baseline justify-between text-xs text-stone-400">Last 14 days <ChangeLabel history={history} /></span>
