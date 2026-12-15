@@ -119,7 +119,7 @@ export async function POST(req: NextRequest) {
       const alreadyIn = candidates.filter(c => !toFetch.includes(c))
 
       for (const c of alreadyIn) {
-        send({ type: 'result', name: c.name, status: 'skipped', message: 'Already in binder' })
+        send({ type: 'result', name: c.name, status: 'skipped', message: 'Already in collection' })
       }
 
       // Build identifier list and lookup map

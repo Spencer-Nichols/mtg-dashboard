@@ -20,7 +20,7 @@ export async function POST(req: NextRequest) {
   ).select('id')
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  if (!data?.length) return NextResponse.json({ error: 'Card not found in binder' }, { status: 404 })
+  if (!data?.length) return NextResponse.json({ error: 'Card not found in collection' }, { status: 404 })
 
   return NextResponse.json({ ok: true })
 }

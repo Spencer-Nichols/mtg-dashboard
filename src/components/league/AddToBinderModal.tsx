@@ -43,7 +43,7 @@ export default function AddToBinderModal({ cards, importEnabled, onClose, onDone
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ lines: picked.map(c => c.binderLine), minPrice: threshold || undefined }),
       })
-      if (!res.body) throw new Error('No response from the binder import')
+      if (!res.body) throw new Error('No response from the collection import')
       const reader = res.body.getReader()
       const decoder = new TextDecoder()
       let buffer = ''
@@ -70,7 +70,7 @@ export default function AddToBinderModal({ cards, importEnabled, onClose, onDone
   const finished = results != null && !busy
 
   return (
-    <LeagueModal title="Add league cards to your binder" busy={busy} onClose={finished ? onDone : onClose}>
+    <LeagueModal title="Add league cards to your collection" busy={busy} onClose={finished ? onDone : onClose}>
       <ModalError error={error} />
       {!importEnabled && (
         <p className="text-xs text-yellow-200 bg-yellow-950/30 border border-yellow-900/50 rounded-lg px-3 py-2">

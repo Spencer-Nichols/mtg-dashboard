@@ -276,7 +276,7 @@ export default function DeckIdeaPage() {
           <p className="text-xs text-stone-500">For comparison</p>
         </div>
         <div className="bg-stone-900 border border-stone-800 rounded-xl p-4 flex flex-col gap-2">
-          <p className="text-xs text-stone-500 uppercase tracking-widest font-semibold">Already in binder</p>
+          <p className="text-xs text-stone-500 uppercase tracking-widest font-semibold">Already in collection</p>
           <p className="text-2xl font-bold text-stone-100">{ownedQty} <span className="text-sm font-medium text-stone-500">/ {totalQty} cards</span></p>
           <div className="h-1.5 rounded-full bg-stone-800 overflow-hidden">
             <div className="h-full bg-green-600" style={{ width: `${totalQty ? (ownedQty / totalQty) * 100 : 0}%` }} />

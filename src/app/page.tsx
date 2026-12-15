@@ -86,14 +86,14 @@ interface MoverRow {
 
 const MOVER_TABS: { id: MoverTab; label: string }[] = [
   { id: 'all', label: 'All' },
-  { id: 'binder', label: 'Binder' },
+  { id: 'binder', label: 'Collection' },
   { id: 'wishlist', label: 'Wishlist' },
   { id: 'sealed', label: 'Sealed' },
 ]
 
 const EMPTY_MOVERS: Record<MoverTab, string> = {
   all: 'Nothing moved enough to show today.',
-  binder: 'No binder card moved enough to show today.',
+  binder: 'No collection card moved enough to show today.',
   wishlist: 'No wishlist drops right now.',
   sealed: 'No sealed product at an all-time low right now.',
 }
@@ -261,7 +261,7 @@ export default function HomePage() {
     to: c.currentPrice,
     pct: c.pct,
     isAtl: false,
-    href: `/binder?expand=${encodeURIComponent(c.displayName)}`,
+    href: `/collection?expand=${encodeURIComponent(c.displayName)}`,
     onDismiss: null,
   }))
   const allMovers = [...binderRows, ...wishlistRows, ...sealedRows].sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct))
@@ -273,12 +273,12 @@ export default function HomePage() {
       {showOnboarding && <OnboardingModal onDismiss={() => setShowOnboarding(false)} />}
 
       {!historyReady ? (
-        <section className="bg-stone-900 border-2 border-amber-900/60 rounded-xl h-[330px] animate-pulse" aria-label="Loading binder value" />
+        <section className="bg-stone-900 border-2 border-amber-900/60 rounded-xl h-[330px] animate-pulse" aria-label="Loading collection value" />
       ) : lastPoint ? (
         <section className="bg-stone-900 border-2 border-amber-900/60 rounded-xl px-5 pt-5 pb-3 sm:px-6 sm:pt-6">
           <div className="flex flex-wrap items-start gap-x-8 gap-y-4">
             <div>
-              <p className="text-xs text-stone-400 uppercase tracking-widest font-semibold mb-1.5">Binder Value</p>
+              <p className="text-xs text-stone-400 uppercase tracking-widest font-semibold mb-1.5">Collection Value</p>
               <p className="text-4xl sm:text-5xl font-bold font-mono text-stone-50 leading-none">{money(lastPoint.total)}</p>
             </div>
             <div className="flex gap-6 sm:pt-6">
@@ -318,7 +318,7 @@ export default function HomePage() {
       ) : (
         <section className="bg-stone-900 border-2 border-stone-800 rounded-xl p-5 flex flex-col items-center justify-center gap-2 min-h-[140px]">
           <p className="text-sm font-semibold text-stone-400">No collection data yet</p>
-          <p className="text-xs text-stone-500 text-center">Add cards to your <Link href="/binder" className="text-amber-500 hover:text-amber-400">binder</Link> to start tracking your collection value.</p>
+          <p className="text-xs text-stone-500 text-center">Add cards to your <Link href="/collection" className="text-amber-500 hover:text-amber-400">collection</Link> to start tracking your collection value.</p>
         </section>
       )}
 
@@ -345,7 +345,7 @@ export default function HomePage() {
 
           {!hasAnyHighlights ? (
             <p className="py-5 border-t border-stone-800 text-sm text-stone-400">
-              Price moves show here once you have cards in your <Link href="/binder" className="text-amber-500 hover:text-amber-400">binder</Link> and <Link href="/wishlist" className="text-amber-500 hover:text-amber-400">wishlist</Link>.
+              Price moves show here once you have cards in your <Link href="/collection" className="text-amber-500 hover:text-amber-400">collection</Link> and <Link href="/wishlist" className="text-amber-500 hover:text-amber-400">wishlist</Link>.
             </p>
           ) : movers.length === 0 ? (
             <p className="py-5 border-t border-stone-800 text-sm text-stone-400">{EMPTY_MOVERS[moverTab]}</p>

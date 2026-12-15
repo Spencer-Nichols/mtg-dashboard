@@ -104,8 +104,8 @@ function build(state: LeagueState, event: LeagueEvent): Outgoing[] {
         subject: `${state.settings.name} season ${state.season.number} is over`,
         email: {
           heading: `${name(season.standings[0]?.memberId ?? m.id)} wins season ${state.season.number}`,
-          lines: [table, 'Open your prize packs, then add your league cards to your binder.'],
-          ctaLabel: 'Add my cards to binder',
+          lines: [table, 'Open your prize packs, then add your league cards to your collection.'],
+          ctaLabel: 'Add my cards to collection',
           ctaPath: `/league/players/${m.id}?binder=1`,
         },
       }))

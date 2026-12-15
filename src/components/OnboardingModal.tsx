@@ -16,9 +16,9 @@ export interface Step {
 
 export const STEPS: Step[] = [
   {
-    title: 'Your Binder',
-    nav: 'Binder',
-    page: '/binder',
+    title: 'Your Collection',
+    nav: 'Collection',
+    page: '/collection',
     newIn: 8,
     description: 'Your personal card collection. Add cards, log what you paid, and track their value over time. Cards are sorted into Gainers, Losers, and Unchanged as prices shift. Tap any card to expand it and see its full price history chart.',
     detail: [
@@ -31,7 +31,25 @@ export const STEPS: Step[] = [
     callout: {
       label: 'NEW',
       title: 'Gain vs. Value Chart',
-      body: 'Toggle the binder chart between total value and unrealized gain/loss, so you can see how much your cards have actually moved in price, separate from just adding more to your collection.',
+      body: 'Toggle the collection chart between total value and unrealized gain/loss, so you can see how much your cards have actually moved in price, separate from just adding more to your collection.',
+    },
+  },
+  {
+    title: 'Your Binder',
+    nav: 'Binder',
+    page: '/binder',
+    newIn: 10,
+    description: 'The cards in your real, physical binder. They are grouped by type and sorted by price, so you can see what your binder is worth.',
+    detail: [
+      'Paste what\'s in your binder, one card per line, Moxfield style',
+      'Or tick "In binder" on any card in your Collection',
+      'Tap a group to fold it away',
+      'Switch between a list and card images',
+    ],
+    callout: {
+      label: 'NEW',
+      title: 'Binder is now Collection',
+      body: 'All your cards now live under Collection. Binder is a new page for just the cards in your real binder: paste your list to fill it.',
     },
   },
   {
@@ -49,7 +67,7 @@ export const STEPS: Step[] = [
     callout: {
       label: 'NEW',
       title: 'Every Scryfall tag, built in',
-      body: 'Search now includes all of Scryfall\'s 5,000+ card tags, from broad roles like Removal down to specifics like "sac outlet creature". Filters live as chips in the search bar, and "Owned only" shows just the cards in your binder.',
+      body: 'Search now includes all of Scryfall\'s 5,000+ card tags, from broad roles like Removal down to specifics like "sac outlet creature". Filters live as chips in the search bar, and "Owned only" shows just the cards in your collection.',
     },
   },
   {
@@ -62,7 +80,7 @@ export const STEPS: Step[] = [
       'Add cards you\'re looking to acquire',
       'Drops section shows cards that have fallen in price',
       'Rising section shows cards climbing',
-      'Move a card to your Binder once you\'ve picked it up',
+      'Move a card to your Collection once you\'ve picked it up',
     ],
     callout: {
       label: 'NEW',
@@ -75,12 +93,12 @@ export const STEPS: Step[] = [
     nav: 'Home',
     page: '/',
     newIn: 8,
-    description: 'Thinking about building a deck for real? Paste a Moxfield list and TapNTrack prices every card from Scryfall, then keeps the total up to date. Your deck ideas live on the homepage, right under Binder Value.',
+    description: 'Thinking about building a deck for real? Paste a Moxfield list and TapNTrack prices every card from Scryfall, then keeps the total up to date. Your deck ideas live on the homepage, right under Collection Value.',
     detail: [
       'Paste a list from Moxfield (Export → Copy for Moxfield)',
       'Put your commander(s) in their own block at the top',
       'Compare the exact printings in the list against the cheapest printing of every card',
-      'See which cards are already in your binder',
+      'See which cards are already in your collection',
       'Tap a card to compare printings or add it to your wishlist',
     ],
     callout: {

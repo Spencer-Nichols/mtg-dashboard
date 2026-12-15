@@ -28,10 +28,10 @@ interface SealedItem {
 type Flag = 'proxyAccess' | 'unlimitedBinder'
 type Filter = 'all' | 'week' | 'proxies' | 'binder' | 'league'
 
-const FLAG_LABEL: Record<Flag, string> = { proxyAccess: 'proxy access', unlimitedBinder: 'unlimited binder' }
+const FLAG_LABEL: Record<Flag, string> = { proxyAccess: 'proxy access', unlimitedBinder: 'unlimited collection' }
 const FLAG_EFFECT: Record<Flag, string> = {
   proxyAccess: 'Their decks stay, but the Proxies page disappears for them.',
-  unlimitedBinder: 'Their cards stay, but they go back to the normal binder limit.',
+  unlimitedBinder: 'Their cards stay, but they go back to the normal collection limit.',
 }
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000
 const GRID = 'sm:grid sm:grid-cols-[minmax(0,2.2fr)_minmax(0,1.3fr)_4.5rem_4.5rem_4rem_5.5rem_5.5rem] sm:gap-3 sm:items-center'
@@ -111,7 +111,7 @@ export default function AdminUsers({ users, setUsers }: { users: AdminUser[]; se
     { key: 'all', label: 'All', match: () => true },
     { key: 'week', label: 'Active this week', match: isActive },
     { key: 'proxies', label: 'Proxies', match: u => u.proxyAccess },
-    { key: 'binder', label: 'Unlimited binder', match: u => u.unlimitedBinder },
+    { key: 'binder', label: 'Unlimited collection', match: u => u.unlimitedBinder },
     { key: 'league', label: 'League', match: u => !!u.leagueSeat },
   ]
   const activeFilter = filters.find(f => f.key === filter)!
@@ -200,7 +200,7 @@ export default function AdminUsers({ users, setUsers }: { users: AdminUser[]; se
           <span role="columnheader" className="text-right">Wishlist</span>
           <span role="columnheader" className="text-right">Sealed</span>
           <span role="columnheader" className="text-center">Proxies</span>
-          <span role="columnheader" className="text-center">∞ Binder</span>
+          <span role="columnheader" className="text-center">∞ Collection</span>
         </div>
 
         {shown.length === 0 && <p className="px-5 py-4 text-sm text-stone-500">No users match.</p>}
@@ -225,7 +225,7 @@ export default function AdminUsers({ users, setUsers }: { users: AdminUser[]; se
                 <span role="cell" className="hidden sm:block text-right text-sm font-mono text-stone-300">{count(u.wishlistCount)}</span>
                 <span role="cell" className="hidden sm:block text-right text-sm font-mono text-stone-300">{count(u.sealedCount)}</span>
                 <span role="cell" className="hidden sm:flex justify-center"><Switch on={u.proxyAccess} label={`Proxy access for ${u.email}`} onClick={() => requestFlag(u, 'proxyAccess')} /></span>
-                <span role="cell" className="hidden sm:flex justify-center"><Switch on={u.unlimitedBinder} label={`Unlimited binder for ${u.email}`} onClick={() => requestFlag(u, 'unlimitedBinder')} /></span>
+                <span role="cell" className="hidden sm:flex justify-center"><Switch on={u.unlimitedBinder} label={`Unlimited collection for ${u.email}`} onClick={() => requestFlag(u, 'unlimitedBinder')} /></span>
               </div>
 
               <div className="hidden sm:grid sm:grid-cols-7 gap-2 px-5 empty:hidden [&:not(:empty)]:pb-3">
@@ -244,7 +244,7 @@ export default function AdminUsers({ users, setUsers }: { users: AdminUser[]; se
                     ))}
                   </div>
                   <div className="flex items-center justify-between min-h-11 text-sm text-stone-200">Proxy builder <Switch on={u.proxyAccess} label={`Proxy access for ${u.email}`} onClick={() => requestFlag(u, 'proxyAccess')} /></div>
-                  <div className="flex items-center justify-between min-h-11 text-sm text-stone-200">Unlimited binder <Switch on={u.unlimitedBinder} label={`Unlimited binder for ${u.email}`} onClick={() => requestFlag(u, 'unlimitedBinder')} /></div>
+                  <div className="flex items-center justify-between min-h-11 text-sm text-stone-200">Unlimited collection <Switch on={u.unlimitedBinder} label={`Unlimited collection for ${u.email}`} onClick={() => requestFlag(u, 'unlimitedBinder')} /></div>
                   {confirmBox(u)}
                   {details(u)}
                 </div>

@@ -1,0 +1,93 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { createClient } from '@/lib/supabase/server'
+import { fetchCollection, getPrice, getPriceByFoilType } from '@/lib/scryfall'
+import { getCachedMany, setCached, getCachedPriceByFoilType, cacheKey, type CacheEntry } from '@/lib/cache'
+import { typeLine } from '@/lib/deck-ideas'
+
+export const dynamic = 'force-dynamic'
+
+// The cards marked as being in the user's physical binder, with price, image and type line for grouping
+export async function GET() {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
+  const { data, error } = await supabase
+    .from('binder_cards')
+    .select('id, display_name, base_name, set_code, scryfall_id, foil_type, count')
+    .eq('user_id', user.id)
+    .eq('in_binder', true)
+
+  if (error) {
+    console.error('[binder/pockets] load failed:', error.message)
+    return NextResponse.json({ error: 'Could not load your binder' }, { status: 500 })
+  }
+  const rows = data ?? []
+
+  const keys = rows.map(r => cacheKey(r.base_name, r.scryfall_id ?? r.set_code ?? ''))
+  const cached = await getCachedMany(keys)
+  const byKey = new Map<string, CacheEntry>()
+  rows.forEach((_, i) => { if (cached[i]) byKey.set(keys[i], cached[i]!) })
+
+  const needsFetch = rows.filter((r, i) => r.scryfall_id && !byKey.get(keys[i])?.typeLine)
+  if (needsFetch.length > 0) {
+    console.log(`[binder/pockets] fetching ${needsFetch.length} cards from Scryfall for type lines`)
+    const cards = await fetchCollection(needsFetch.map(r => r.scryfall_id as string))
+    for (const r of needsFetch) {
+      const card = cards.get(r.scryfall_id as string)
+      if (!card) continue
+      const key = cacheKey(r.base_name, r.scryfall_id as string)
+      const imageUrl = card.image_uris?.normal ?? card.card_faces?.[0]?.image_uris?.normal ?? null
+      const backImageUrl = card.card_faces?.[1]?.image_uris?.normal ?? null
+      const meta = { setName: card.set_name, setCode: card.set, rarity: card.rarity, typeLine: typeLine(card), backImageUrl, etchedPrice: getPriceByFoilType(card, 'etched') }
+      const price = getPrice(card, false)
+      const foilPrice = getPrice(card, true)
+      await setCached(key, price, foilPrice, imageUrl, meta)
+      byKey.set(key, { price, foilPrice, imageUrl, timestamp: Date.now(), ...meta })
+    }
+  }
+
+  const cards = rows.map((r, i) => {
+    const entry = byKey.get(keys[i])
+    return {
+      id: r.id,
+      displayName: r.display_name,
+      setCode: r.set_code ?? '',
+      setName: entry?.setName ?? null,
+      foilType: r.foil_type ?? 'none',
+      count: r.count ?? 1,
+      price: entry ? getCachedPriceByFoilType(entry, r.foil_type ?? 'none') : null,
+      imageUrl: entry?.imageUrl ?? null,
+      typeLine: entry?.typeLine ?? '',
+    }
+  })
+
+  return NextResponse.json({ cards })
+}
+
+// Mark or unmark one collection card as being in the binder
+export async function PATCH(req: NextRequest) {
+  const { id, inBinder } = await req.json().catch(() => ({}))
+  if (typeof id !== 'string' || typeof inBinder !== 'boolean') {
+    return NextResponse.json({ error: 'Missing id or inBinder' }, { status: 400 })
+  }
+
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
+  const { data, error } = await supabase
+    .from('binder_cards')
+    .update({ in_binder: inBinder })
+    .eq('user_id', user.id)
+    .eq('id', id)
+    .select('id')
+
+  if (error) {
+    console.error('[binder/pockets] toggle failed:', error.message)
+    return NextResponse.json({ error: error.message }, { status: 500 })
+  }
+  if (!data?.length) return NextResponse.json({ error: 'Card not found in collection' }, { status: 404 })
+
+  return NextResponse.json({ ok: true })
+}

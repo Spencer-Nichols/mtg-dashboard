@@ -32,6 +32,7 @@ export async function GET() {
       condition: row.condition ?? null,
       note: row.note,
       dateAdded: row.date_added,
+      inBinder: row.in_binder ?? false,
     }))
 
     return NextResponse.json({ entries, unlimitedBinder })

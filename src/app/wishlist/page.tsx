@@ -1530,7 +1530,7 @@ export default function WishlistPage() {
         >
           <div className="bg-stone-900 border border-stone-700 rounded-2xl w-full max-w-sm shadow-2xl">
             <div className="flex items-center justify-between px-5 py-4 border-b border-stone-800">
-              <h2 className="text-stone-100 font-semibold truncate pr-4">Move to Binder</h2>
+              <h2 className="text-stone-100 font-semibold truncate pr-4">Move to Collection</h2>
               <button
                 onClick={() => setMoveToBinderTarget(null)}
                 disabled={moveToBinderSaving}
@@ -1573,7 +1573,7 @@ export default function WishlistPage() {
                 disabled={moveToBinderSaving}
                 className="w-full px-4 py-3 rounded-xl text-sm font-medium bg-amber-950/60 border border-amber-700/50 hover:bg-amber-900/60 text-amber-200 disabled:opacity-50 transition-colors"
               >
-                {moveToBinderSaving ? 'Adding…' : '→ Move to Binder'}
+                {moveToBinderSaving ? 'Adding…' : '→ Move to Collection'}
               </button>
             </div>
           </div>
