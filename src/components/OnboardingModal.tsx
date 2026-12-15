@@ -41,15 +41,15 @@ export const STEPS: Step[] = [
     newIn: 10,
     description: 'The cards in your real, physical binder. They are grouped by type and sorted by price, so you can see what your binder is worth.',
     detail: [
-      'Paste what\'s in your binder, one card per line, Moxfield style',
-      'Or tick "In binder" on any card in your Collection',
+      'Tap + Add card to add cards from your Collection one at a time',
+      'Or paste a list, Moxfield style, to add cards or replace the whole binder',
+      'Tap a card for its price history; on desktop, hover to see it',
       'Tap a group to fold it away',
-      'Switch between a list and card images',
     ],
     callout: {
       label: 'NEW',
       title: 'Binder is now Collection',
-      body: 'All your cards now live under Collection. Binder is a new page for just the cards in your real binder: paste your list to fill it.',
+      body: 'All your cards now live under Collection. Binder is a new page for just the cards in your real binder: add them one at a time or paste your list.',
     },
   },
   {
