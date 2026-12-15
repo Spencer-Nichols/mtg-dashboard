@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { CardImageGrid, CardViewToggle, useCardViewMode, useHoverPreview } from '@/components/CardImages'
+import LeagueModal, { ModalError, PrimaryButton } from '@/components/league/LeagueModal'
+import { Sparkline } from '@/components/league/PullSheet'
 
 interface BinderCard {
   id: string
@@ -53,6 +54,9 @@ function typeGroup(typeLine: string): string {
   return 'Other'
 }
 
+const FOIL_SHEEN = 'linear-gradient(115deg, transparent 30%, rgba(167,139,250,0.22) 42%, rgba(96,165,250,0.2) 50%, rgba(52,211,153,0.18) 58%, transparent 70%)'
+const FOIL_RING = 'ring-1 ring-violet-400/40'
+
 function money(n: number | null) {
   return n == null ? '—' : `$${n.toFixed(2)}`
 }
@@ -83,7 +87,7 @@ function groupCards(cards: BinderCard[]) {
     })
 }
 
-function CardModal({ card, onClose, onRemoved }: { card: BinderCard; onClose: () => void; onRemoved: () => void }) {
+function CardSheet({ card, history, onClose, onRemoved }: { card: BinderCard; history: number[]; onClose: () => void; onRemoved: () => void }) {
   const [removing, setRemoving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const finish = finishLabel(card.foilType)
@@ -98,40 +102,81 @@ function CardModal({ card, onClose, onRemoved }: { card: BinderCard; onClose: ()
     })
     setRemoving(false)
     if (!res.ok) {
-      setError((await res.json().catch(() => ({}))).error ?? 'Could not remove it')
+      setError((await res.json().catch(() => ({}))).error ?? 'Could not take it out')
       return
     }
     onRemoved()
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm" onClick={onClose}>
-      <div className="bg-stone-900 border border-stone-700 rounded-2xl w-full max-w-sm flex flex-col overflow-hidden" onClick={e => e.stopPropagation()}>
-        <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-stone-800">
-          <div className="min-w-0">
-            <p className="font-semibold text-stone-100">{card.displayName}</p>
-            <p className="text-xs text-stone-500">{card.setName ?? card.setCode.toUpperCase()}{finish && ` · ${finish}`}{card.count > 1 && ` · ${card.count} copies`}</p>
-          </div>
-          <button onClick={onClose} aria-label="Close" className="text-stone-500 hover:text-stone-200 text-xl leading-none">×</button>
-        </div>
-        <div className="p-5 flex flex-col gap-4">
-          {card.imageUrl && (
+    <LeagueModal title={card.displayName} size="lg" busy={removing} onClose={onClose}>
+      <div className="flex flex-col sm:flex-row gap-4">
+        <div className={`relative w-48 sm:w-72 mx-auto sm:mx-0 aspect-[5/7] bg-stone-800 rounded-xl overflow-hidden shrink-0 ${finish ? FOIL_RING : ''}`}>
+          {card.imageUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={card.imageUrl} alt={card.displayName} className="w-full max-w-64 mx-auto rounded-xl shadow-2xl" />
+            <img src={card.imageUrl} alt={card.displayName} className="w-full h-full object-cover" />
+          ) : (
+            <span className="h-full flex items-center justify-center p-3 text-center text-sm text-stone-400">{card.displayName}</span>
           )}
-          <p className="text-center font-mono text-lg text-stone-100">{money(card.price)}</p>
-          {error && <p className="text-sm text-red-400 text-center">{error}</p>}
-          <button
-            onClick={remove}
-            disabled={removing}
-            className="text-sm px-3 py-2 rounded-lg border border-stone-700 text-stone-300 hover:border-stone-500 hover:text-stone-100 transition-colors disabled:opacity-50"
-          >
-            {removing ? 'Removing…' : 'Take out of binder'}
-          </button>
-          <p className="text-xs text-stone-500 text-center">It stays in your Collection.</p>
+          {finish && <span aria-hidden className="absolute inset-0" style={{ background: FOIL_SHEEN }} />}
+        </div>
+        <div className="flex-1 min-w-0 flex flex-col gap-4">
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2.5 text-sm sm:text-base content-start">
+            <dt className="text-stone-500">Price</dt>
+            <dd className="font-mono text-stone-100">{money(card.price)}</dd>
+            <dt className="text-stone-500">Set</dt>
+            <dd className="text-stone-200">{card.setName ?? card.setCode.toUpperCase()}</dd>
+            <dt className="text-stone-500">Finish</dt>
+            <dd className="text-stone-200 capitalize">{finish ?? 'Non-foil'}</dd>
+            {card.count > 1 && (
+              <>
+                <dt className="text-stone-500">Copies</dt>
+                <dd className="text-stone-200">{card.count}</dd>
+              </>
+            )}
+          </dl>
+          {history.length >= 2 && (
+            <div className="flex flex-col gap-1">
+              <span className="text-xs text-stone-400">Last 14 days</span>
+              <div className="bg-stone-950 border border-stone-800 rounded-lg px-3 py-2">
+                <Sparkline values={history} className="w-full h-12" />
+              </div>
+            </div>
+          )}
+          <div className="flex flex-col gap-2 sm:mt-auto">
+            <ModalError error={error} />
+            <PrimaryButton onClick={remove} disabled={removing}>{removing ? 'Taking out…' : 'Take out of binder'}</PrimaryButton>
+            <p className="text-xs text-stone-500 text-center">It stays in your Collection.</p>
+          </div>
         </div>
       </div>
-    </div>
+    </LeagueModal>
+  )
+}
+
+function CardTile({ card, onOpen, className = '' }: { card: BinderCard; onOpen: () => void; className?: string }) {
+  const finish = finishLabel(card.foilType)
+  return (
+    <button
+      onClick={onOpen}
+      aria-label={`${card.displayName}, ${money(card.price)}${finish ? `, ${finish}` : ''}`}
+      className={`group relative aspect-[5/7] bg-stone-800 rounded-lg overflow-hidden border border-stone-800 hover:border-amber-700/70 shadow-lg shadow-black/40 transition-colors ${className}`}
+    >
+      {card.imageUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={card.imageUrl} alt="" loading="lazy" className="w-full h-full object-cover" />
+      ) : (
+        <span className="absolute inset-0 flex items-center justify-center p-2 text-center text-xs text-stone-400">{card.displayName}</span>
+      )}
+      {finish && <span aria-hidden className="absolute inset-0 pointer-events-none" style={{ background: FOIL_SHEEN }} />}
+      {card.count > 1 && (
+        <span className="absolute top-1.5 left-1.5 text-[11px] font-bold font-mono bg-stone-950/85 text-stone-100 rounded px-1.5 py-0.5">{card.count}×</span>
+      )}
+      <span className="absolute left-1.5 bottom-1.5 flex items-center gap-1 bg-stone-950/85 rounded-md px-1.5 py-0.5 text-[11px] sm:text-xs font-mono text-stone-100">
+        {money(card.price)}
+        {finish && <span className="font-sans text-amber-400">{finish}</span>}
+      </span>
+    </button>
   )
 }
 
@@ -255,12 +300,11 @@ function PasteModal({ onClose, onSaved }: { onClose: () => void; onSaved: () => 
 
 export default function BinderPage() {
   const [cards, setCards] = useState<BinderCard[] | null>(null)
+  const [history, setHistory] = useState<Record<string, { date: string; price: number }[]>>({})
   const [error, setError] = useState<string | null>(null)
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
   const [selected, setSelected] = useState<BinderCard | null>(null)
   const [pasting, setPasting] = useState(false)
-  const [viewMode, setViewMode] = useCardViewMode('tnk:binder-pockets:view')
-  const preview = useHoverPreview()
 
   async function load() {
     const res = await fetch('/api/binder/pockets')
@@ -277,6 +321,10 @@ export default function BinderPage() {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     load()
+    fetch('/api/binder/card-history')
+      .then(r => (r.ok ? r.json() : {}))
+      .then(setHistory)
+      .catch(() => {})
   }, [])
 
   function toggleGroup(title: string) {
@@ -291,6 +339,9 @@ export default function BinderPage() {
   const groups = groupCards(cards ?? [])
   const totalCount = groups.reduce((n, g) => n + g.count, 0)
   const totalValue = groups.reduce((sum, g) => sum + g.value, 0)
+  const mostValuable = [...(cards ?? [])].sort((a, b) => (b.price ?? -1) - (a.price ?? -1)).slice(0, 4)
+  const showMostValuable = (cards?.length ?? 0) > 4
+  const selectedHistory = selected ? (history[selected.displayName] ?? []).map(h => h.price) : []
 
   return (
     <div className="flex flex-col gap-6">
@@ -303,22 +354,20 @@ export default function BinderPage() {
             </p>
           )}
         </div>
-        <div className="flex items-center gap-2">
-          {cards && cards.length > 0 && <CardViewToggle mode={viewMode} onChange={setViewMode} />}
-          <button
-            onClick={() => setPasting(true)}
-            className="text-sm font-semibold px-3 py-1.5 rounded-lg border border-amber-800/60 text-amber-500 hover:border-amber-500 hover:text-amber-400 transition-colors"
-          >
-            Paste list
-          </button>
-        </div>
+        <button
+          onClick={() => setPasting(true)}
+          className="min-h-10 text-sm font-semibold px-4 rounded-lg border border-amber-800/60 text-amber-500 hover:border-amber-500 hover:text-amber-400 transition-colors"
+        >
+          Paste list
+        </button>
       </div>
 
       {error && <p className="text-sm text-red-400">{error}</p>}
 
       {cards === null && (
         <div className="flex flex-col gap-3" aria-label="Loading binder">
-          {[0, 1, 2].map(i => <div key={i} className="h-24 bg-stone-900 border border-stone-800 rounded-xl animate-pulse" />)}
+          <div className="h-80 bg-stone-900 border border-stone-800 rounded-2xl animate-pulse" />
+          <div className="h-56 bg-stone-900 border border-stone-800 rounded-xl animate-pulse" />
         </div>
       )}
 
@@ -332,54 +381,49 @@ export default function BinderPage() {
         </div>
       )}
 
-      {groups.map(g => (
-        <div key={g.title} className="flex flex-col gap-1.5">
-          <h2>
-            <button
-              onClick={() => toggleGroup(g.title)}
-              aria-expanded={!collapsed.has(g.title)}
-              className="flex items-center gap-2 text-xs text-stone-300 uppercase tracking-widest hover:text-stone-100 transition-colors"
-            >
-              <span aria-hidden className={`text-stone-500 transition-transform ${collapsed.has(g.title) ? '-rotate-90' : ''}`}>▾</span>
-              {g.title} <span className="text-stone-500">· {g.count} · <span className="font-mono normal-case tracking-normal">{money(g.value)}</span></span>
-            </button>
-          </h2>
-          {!collapsed.has(g.title) && (
-            <div className="bg-stone-900 border border-stone-800 rounded-xl">
-              {viewMode === 'images' ? (
-                <CardImageGrid items={g.cards.map(c => ({
-                  key: c.id,
-                  name: c.displayName,
-                  imageUrl: c.imageUrl,
-                  qty: c.count,
-                  caption: <><span className="font-mono text-stone-300">{money(c.price)}</span>{finishLabel(c.foilType) && <span className="text-amber-500"> · {finishLabel(c.foilType)}</span>}</>,
-                  onClick: () => setSelected(c),
-                }))} />
-              ) : (
-                g.cards.map(c => (
-                  <button
-                    key={c.id}
-                    {...preview.bind(c.imageUrl)}
-                    onClick={() => setSelected(c)}
-                    className="w-full flex items-center gap-3 px-4 py-2 border-b border-stone-800 last:border-b-0 text-sm text-left hover:bg-stone-800/50 transition-colors"
-                  >
-                    <span className="w-6 font-mono text-stone-500">{c.count}</span>
-                    <span className="flex-1 min-w-0 truncate text-stone-100">{c.displayName}</span>
-                    {finishLabel(c.foilType) && <span className="text-xs px-1 py-0.5 rounded bg-amber-950/60 text-amber-500 font-mono border border-amber-900/40">{finishLabel(c.foilType)}</span>}
-                    <span className="hidden sm:inline text-xs text-stone-500 font-mono">{c.setCode.toUpperCase()}</span>
-                    <span className="w-16 text-right font-mono text-stone-300">{money(c.price)}</span>
-                  </button>
-                ))
-              )}
-            </div>
-          )}
-        </div>
-      ))}
+      {showMostValuable && (
+        <section aria-labelledby="most-valuable" className="rounded-2xl border border-stone-800 bg-stone-900 bg-[radial-gradient(ellipse_at_50%_0%,rgba(180,83,9,0.18),transparent_65%)] p-4 sm:p-6">
+          <h2 id="most-valuable" className="mb-3 sm:mb-4 text-xs sm:text-sm font-semibold uppercase tracking-widest text-amber-400">Most valuable</h2>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-6">
+            {mostValuable.map(c => (
+              <div key={c.id} className="flex flex-col gap-2 min-w-0">
+                <CardTile card={c} onOpen={() => setSelected(c)} className="w-full rounded-xl" />
+                <p className="text-sm text-stone-200 truncate">{c.displayName}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
-      {preview.element}
+      {groups.map(g => {
+        const open = !collapsed.has(g.title)
+        return (
+          <section key={g.title} className="flex flex-col gap-2">
+            <h2>
+              <button
+                onClick={() => toggleGroup(g.title)}
+                aria-expanded={open}
+                className="min-h-11 flex items-center gap-2 text-xs text-stone-300 uppercase tracking-widest hover:text-stone-100 transition-colors"
+              >
+                <span aria-hidden className={`text-stone-500 transition-transform ${open ? '' : '-rotate-90'}`}>▾</span>
+                {g.title} <span className="text-stone-500">· {g.count} · <span className="font-mono normal-case tracking-normal text-amber-400/90">{money(g.value)}</span></span>
+              </button>
+            </h2>
+            {open && (
+              <div className="grid grid-cols-2 gap-3 sm:flex sm:gap-3.5 sm:overflow-x-auto sm:pb-2">
+                {g.cards.map(c => (
+                  <CardTile key={c.id} card={c} onOpen={() => setSelected(c)} className="w-full sm:w-40 sm:flex-none" />
+                ))}
+              </div>
+            )}
+          </section>
+        )
+      })}
+
       {selected && (
-        <CardModal
+        <CardSheet
           card={selected}
+          history={selectedHistory}
           onClose={() => setSelected(null)}
           onRemoved={() => {
             setSelected(null)
