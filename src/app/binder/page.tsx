@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import LeagueModal, { ModalError, PrimaryButton } from '@/components/league/LeagueModal'
-import { Sparkline } from '@/components/league/PullSheet'
+import { Sparkline, percentChange } from '@/components/league/PullSheet'
 
 interface BinderCard {
   id: string
@@ -137,7 +137,7 @@ function CardSheet({ card, history, onClose, onRemoved }: { card: BinderCard; hi
           </dl>
           {history.length >= 2 && (
             <div className="flex flex-col gap-1">
-              <span className="text-xs text-stone-400">Last 14 days</span>
+              <span className="flex items-baseline justify-between text-xs text-stone-400">Last 14 days <ChangeLabel history={history} /></span>
               <div className="bg-stone-950 border border-stone-800 rounded-lg px-3 py-2">
                 <Sparkline values={history} className="w-full h-12" />
               </div>
@@ -154,8 +154,16 @@ function CardSheet({ card, history, onClose, onRemoved }: { card: BinderCard; hi
   )
 }
 
-function CardTile({ card, onOpen, className = '' }: { card: BinderCard; onOpen: () => void; className?: string }) {
+function ChangeLabel({ history }: { history: number[] }) {
+  const change = percentChange(history)
+  if (change == null) return null
+  const rising = change >= 0
+  return <span className={`font-mono ${rising ? 'text-green-400' : 'text-red-400'}`}>{rising ? '▲' : '▼'}{Math.abs(change).toFixed(1)}%</span>
+}
+
+function CardTile({ card, history, onOpen, className = '' }: { card: BinderCard; history: number[]; onOpen: () => void; className?: string }) {
   const finish = finishLabel(card.foilType)
+  const hasHistory = history.length >= 2
   return (
     <button
       onClick={onOpen}
@@ -172,10 +180,20 @@ function CardTile({ card, onOpen, className = '' }: { card: BinderCard; onOpen: 
       {card.count > 1 && (
         <span className="absolute top-1.5 left-1.5 text-[11px] font-bold font-mono bg-stone-950/85 text-stone-100 rounded px-1.5 py-0.5">{card.count}×</span>
       )}
-      <span className="absolute left-1.5 bottom-1.5 flex items-center gap-1 bg-stone-950/85 rounded-md px-1.5 py-0.5 text-[11px] sm:text-xs font-mono text-stone-100">
+      <span className={`absolute left-1.5 bottom-1.5 flex items-center gap-1 bg-stone-950/85 rounded-md px-1.5 py-0.5 text-[11px] sm:text-xs font-mono text-stone-100 transition-opacity ${hasHistory ? 'group-hover:opacity-0' : ''}`}>
         {money(card.price)}
         {finish && <span className="font-sans text-amber-400">{finish}</span>}
       </span>
+      {hasHistory && (
+        <span aria-hidden className="absolute inset-x-0 bottom-0 flex flex-col gap-1 px-2 pb-2 pt-2 bg-stone-950/95 border-t border-stone-700 shadow-[0_-8px_16px_rgba(12,10,9,0.6)] opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
+          <span className="flex items-baseline justify-between gap-2 text-xs">
+            <span className="font-mono text-stone-100">{money(card.price)}</span>
+            <ChangeLabel history={history} />
+          </span>
+          <Sparkline values={history} className="w-full h-8" />
+          <span className="text-[10px] text-stone-400 text-left">Last 14 days</span>
+        </span>
+      )}
     </button>
   )
 }
@@ -341,7 +359,8 @@ export default function BinderPage() {
   const totalValue = groups.reduce((sum, g) => sum + g.value, 0)
   const mostValuable = [...(cards ?? [])].sort((a, b) => (b.price ?? -1) - (a.price ?? -1)).slice(0, 4)
   const showMostValuable = (cards?.length ?? 0) > 4
-  const selectedHistory = selected ? (history[selected.displayName] ?? []).map(h => h.price) : []
+  const historyFor = (c: BinderCard) => (history[c.displayName] ?? []).map(h => h.price)
+  const selectedHistory = selected ? historyFor(selected) : []
 
   return (
     <div className="flex flex-col gap-6">
@@ -387,7 +406,7 @@ export default function BinderPage() {
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-6">
             {mostValuable.map(c => (
               <div key={c.id} className="flex flex-col gap-2 min-w-0">
-                <CardTile card={c} onOpen={() => setSelected(c)} className="w-full rounded-xl" />
+                <CardTile card={c} history={historyFor(c)} onOpen={() => setSelected(c)} className="w-full rounded-xl" />
                 <p className="text-sm text-stone-200 truncate">{c.displayName}</p>
               </div>
             ))}
@@ -412,7 +431,7 @@ export default function BinderPage() {
             {open && (
               <div className="grid grid-cols-2 gap-3 sm:flex sm:gap-3.5 sm:overflow-x-auto sm:pb-2">
                 {g.cards.map(c => (
-                  <CardTile key={c.id} card={c} onOpen={() => setSelected(c)} className="w-full sm:w-40 sm:flex-none" />
+                  <CardTile key={c.id} card={c} history={historyFor(c)} onOpen={() => setSelected(c)} className="w-full sm:w-40 sm:flex-none" />
                 ))}
               </div>
             )}
