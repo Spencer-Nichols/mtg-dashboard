@@ -118,7 +118,7 @@ export function artCropUrl(imageUrl: string | null): string | null {
 }
 
 // Reversible cards have no top-level type_line, only one per face.
-function typeLine(card: DeckScryfallCard): string {
+export function typeLine(card: DeckScryfallCard): string {
   return card.type_line ?? card.card_faces?.[0]?.type_line ?? ''
 }
 

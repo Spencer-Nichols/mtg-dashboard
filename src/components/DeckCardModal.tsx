@@ -239,7 +239,7 @@ export default function DeckCardModal({ cards, index, groupTitle, deckName, onIn
               <p className="text-xs text-green-300 bg-green-950/30 border border-green-900 rounded-lg px-3 py-2">You own this card in a different printing. It counts as owned.</p>
             )}
             {card.ownership === 'missing' && (
-              <p className="text-xs text-stone-300 border border-stone-700 rounded-lg px-3 py-2">Not in your binder.</p>
+              <p className="text-xs text-stone-300 border border-stone-700 rounded-lg px-3 py-2">Not in your collection.</p>
             )}
 
             <OracleText name={card.name} />
@@ -309,7 +309,7 @@ export default function DeckCardModal({ cards, index, groupTitle, deckName, onIn
               )}
               {card.binderCopy && (
                 <Link
-                  href={`/binder?expand=${encodeURIComponent(card.binderCopy.displayName)}`}
+                  href={`/collection?expand=${encodeURIComponent(card.binderCopy.displayName)}`}
                   className="text-center text-sm font-semibold text-stone-200 border-2 border-stone-700 hover:border-stone-500 transition-colors rounded-lg px-3.5 py-2.5 sm:py-2"
                 >
                   Open in binder

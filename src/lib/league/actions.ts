@@ -391,7 +391,7 @@ export function endSeason(state: LeagueState, actorId: string, isAdmin: boolean)
 
 export function markAddedToBinder(state: LeagueState, actorId: string, cardIds: string[]) {
   requireMember(state, actorId)
-  if (state.season?.status !== 'ended') throw new LeagueError('Cards can be added to your binder once the season ends')
+  if (state.season?.status !== 'ended') throw new LeagueError('Cards can be added to your collection once the season ends')
   const ids = new Set(cardIds)
   for (const c of state.cards) if (ids.has(c.id) && c.ownerId === actorId) c.addedToBinder = true
 }

@@ -22,7 +22,7 @@ export async function POST(req: NextRequest) {
       .select('id', { count: 'exact', head: true })
       .eq('user_id', user.id)
     if ((count ?? 0) >= 500) {
-      return NextResponse.json({ error: 'Binder limit reached (500 cards)' }, { status: 403 })
+      return NextResponse.json({ error: 'Collection limit reached (500 cards)' }, { status: 403 })
     }
   }
 
@@ -31,7 +31,7 @@ export async function POST(req: NextRequest) {
     ? supabase.from('binder_cards').select('base_name').eq('user_id', user.id).eq('scryfall_id', scryfallId).limit(1)
     : supabase.from('binder_cards').select('base_name').eq('user_id', user.id).ilike('base_name', name.trim()).limit(1)
   const { data: existing } = await dupQuery.maybeSingle()
-  if (existing) return NextResponse.json({ error: `${existing.base_name} is already in the binder` }, { status: 409 })
+  if (existing) return NextResponse.json({ error: `${existing.base_name} is already in your collection` }, { status: 409 })
 
   const card = scryfallId
     ? await fetchById(scryfallId)

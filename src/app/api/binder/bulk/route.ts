@@ -84,7 +84,7 @@ export async function POST(req: NextRequest) {
           .maybeSingle()
 
         if (existing) {
-          send({ type: 'result', name, status: 'skipped', message: 'Already in binder' })
+          send({ type: 'result', name, status: 'skipped', message: 'Already in collection' })
           continue
         }
 

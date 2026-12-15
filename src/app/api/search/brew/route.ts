@@ -94,7 +94,7 @@ export async function GET(req: NextRequest) {
     if (ownedOnly) {
       const uniqueOwnedNames = [...new Set(binderEntries.map(e => e.base_name))]
       if (uniqueOwnedNames.length === 0) {
-        return NextResponse.json({ error: 'Your binder is empty' }, { status: 404 })
+        return NextResponse.json({ error: 'Your collection is empty' }, { status: 404 })
       }
       const owned = await searchOwnedOnly(q, uniqueOwnedNames, sort, dir)
       if ('status' in owned) {

@@ -33,7 +33,7 @@ export async function POST(req: NextRequest) {
     ? supabase.from('binder_cards').select('base_name').eq('user_id', user.id).eq('scryfall_id', card.id).limit(1)
     : supabase.from('binder_cards').select('base_name').eq('user_id', user.id).ilike('base_name', card.name).limit(1)
   const { data: existing } = await dupQuery.maybeSingle()
-  if (existing) return NextResponse.json({ error: `${existing.base_name} is already in the binder` }, { status: 409 })
+  if (existing) return NextResponse.json({ error: `${existing.base_name} is already in your collection` }, { status: 409 })
 
   const price = getPrice(card)
   if (!price) return NextResponse.json({ error: 'No price data available' }, { status: 404 })

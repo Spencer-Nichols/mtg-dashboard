@@ -31,6 +31,7 @@ export default function SiteNav({ logoClassName, isAdmin, canUseProxies, leagueO
 
   const links = [
     { href: '/search', label: 'Search' },
+    { href: '/collection', label: 'Collection' },
     { href: '/binder', label: 'Binder' },
     { href: '/wishlist', label: 'Wishlist' },
     ...(leagueOffers != null ? [{ href: '/league', label: 'League', badge: leagueOffers }] : []),
