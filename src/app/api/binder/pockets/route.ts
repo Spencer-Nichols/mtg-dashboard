@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { fetchCollection, getPrice, getPriceByFoilType } from '@/lib/scryfall'
-import { getCachedMany, getManapoolMany, setCached, ownedCardPrice, cacheKey, type CacheEntry } from '@/lib/cache'
+import { getCachedMany, setCached, getCachedPriceByFoilType, cacheKey, type CacheEntry } from '@/lib/cache'
 import { typeLine } from '@/lib/deck-ideas'
 
 export const dynamic = 'force-dynamic'
@@ -25,7 +25,7 @@ export async function GET() {
   const rows = data ?? []
 
   const keys = rows.map(r => cacheKey(r.base_name, r.scryfall_id ?? r.set_code ?? ''))
-  const [cached, manapool] = await Promise.all([getCachedMany(keys), getManapoolMany(rows.map(r => r.scryfall_id))])
+  const cached = await getCachedMany(keys)
   const byKey = new Map<string, CacheEntry>()
   rows.forEach((_, i) => { if (cached[i]) byKey.set(keys[i], cached[i]!) })
 
@@ -61,7 +61,7 @@ export async function GET() {
       setName: entry?.setName ?? null,
       foilType: r.foil_type ?? 'none',
       count: r.count ?? 1,
-      price: ownedCardPrice(entry ?? null, manapool[i], r.foil_type ?? 'none'),
+      price: entry ? getCachedPriceByFoilType(entry, r.foil_type ?? 'none') : null,
       purchasePrice: r.purchase_price ?? null,
       flaggedForRemoval: r.flagged_for_removal ?? false,
       imageUrl: entry?.imageUrl ?? null,
