@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/service'
-import { getCached, getManapoolMany, ownedCardPrice, getCronTimestamp, cacheKey } from '@/lib/cache'
+import { getCached, getCachedPriceByFoilType, getCronTimestamp, cacheKey } from '@/lib/cache'
 
 export const dynamic = 'force-dynamic'
 
@@ -44,12 +44,11 @@ export async function GET() {
   const MIN_DAILY_PCT = 2
   const binderGainers: HighlightCard[] = []
   let totalDelta = 0
-  const binderManapool = await getManapoolMany((binderRows ?? []).map(r => r.scryfall_id))
-  for (const [i, entry] of (binderRows ?? []).entries()) {
+  for (const entry of binderRows ?? []) {
     const key = cacheKey(entry.base_name, entry.scryfall_id ?? entry.set_code ?? '')
     const cached = await getCached(key)
     if (!cached) continue
-    const currentPrice = ownedCardPrice(cached, binderManapool[i], entry.foil_type ?? 'none')
+    const currentPrice = getCachedPriceByFoilType(cached, entry.foil_type ?? 'none')
     const baseline = dailyBaselineMap.get(entry.display_name)
     if (currentPrice == null || baseline == null || baseline <= 0) continue
     const diff = currentPrice - baseline
