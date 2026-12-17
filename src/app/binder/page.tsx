@@ -60,8 +60,17 @@ function typeGroup(typeLine: string): string {
   return 'Other'
 }
 
-const FOIL_SHEEN = 'linear-gradient(115deg, transparent 30%, rgba(167,139,250,0.22) 42%, rgba(96,165,250,0.2) 50%, rgba(52,211,153,0.18) 58%, transparent 70%)'
-const FOIL_RING = 'ring-1 ring-violet-400/40'
+// Foil gets a rainbow sheen; etched gets a matte silver-gold one, like the real metallic etched frames
+const FINISH_STYLES: Record<string, { sheen: string; ring: string }> = {
+  foil: {
+    sheen: 'linear-gradient(115deg, transparent 30%, rgba(167,139,250,0.22) 42%, rgba(96,165,250,0.2) 50%, rgba(52,211,153,0.18) 58%, transparent 70%)',
+    ring: 'ring-1 ring-violet-400/40',
+  },
+  etched: {
+    sheen: 'linear-gradient(115deg, transparent 25%, rgba(226,232,240,0.2) 40%, rgba(253,230,138,0.24) 50%, rgba(226,232,240,0.2) 60%, transparent 75%)',
+    ring: 'ring-1 ring-amber-200/50',
+  },
+}
 
 function money(n: number | null) {
   return n == null ? '—' : `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
@@ -157,6 +166,7 @@ function CardSheet({ card, history, onClose, onRemoved, onFlagChanged }: {
   const [error, setError] = useState<string | null>(null)
   const [flipped, setFlipped] = useState(false)
   const finish = finishLabel(card.foilType)
+  const finishStyle = FINISH_STYLES[card.foilType]
   const series = sincePurchaseSeries(card, history)
   const imageUrl = flipped && card.backImageUrl ? card.backImageUrl : card.imageUrl
 
@@ -192,14 +202,14 @@ function CardSheet({ card, history, onClose, onRemoved, onFlagChanged }: {
   return (
     <LeagueModal title={card.displayName} size="lg" busy={saving != null} onClose={onClose}>
       <div className="flex flex-col sm:flex-row gap-4">
-        <div className={`relative w-48 sm:w-72 mx-auto sm:mx-0 sm:self-start aspect-[5/7] bg-stone-800 rounded-xl overflow-hidden shrink-0 ${finish ? FOIL_RING : ''}`}>
+        <div className={`relative w-48 sm:w-72 mx-auto sm:mx-0 sm:self-start aspect-[5/7] bg-stone-800 rounded-xl overflow-hidden shrink-0 ${finishStyle?.ring ?? ''}`}>
           {imageUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={imageUrl} alt={card.displayName} className="w-full h-full object-cover" />
           ) : (
             <span className="h-full flex items-center justify-center p-3 text-center text-sm text-stone-400">{card.displayName}</span>
           )}
-          {finish && <span aria-hidden className="absolute inset-0 pointer-events-none" style={{ background: FOIL_SHEEN }} />}
+          {finishStyle && <span aria-hidden className="absolute inset-0 pointer-events-none" style={{ background: finishStyle.sheen }} />}
           {card.backImageUrl && (
             <button
               onClick={() => setFlipped(f => !f)}
@@ -333,7 +343,9 @@ function ValueStrip({ value, count, series }: { value: number; count: number; se
 
 function CardTile({ card, history, onOpen }: { card: BinderCard; history: number[]; onOpen: () => void }) {
   const finish = finishLabel(card.foilType)
-  const extras = [finish, card.count > 1 ? `${card.count}×` : null].filter(Boolean).join(' · ')
+  const finishStyle = FINISH_STYLES[card.foilType]
+  const copies = card.count > 1 ? `${card.count}×` : null
+  const extras = [finish, copies].filter(Boolean).join(' · ')
   const flagNote = card.flaggedForRemoval ? ', flagged to pull' : ''
   return (
     <button
@@ -341,14 +353,14 @@ function CardTile({ card, history, onOpen }: { card: BinderCard; history: number
       aria-label={`${card.displayName}, ${money(card.price)}${extras ? `, ${extras}` : ''}${flagNote}`}
       className="group flex flex-col gap-1.5 text-left min-w-0"
     >
-      <span className={`relative block w-full aspect-[5/7] bg-stone-800 rounded-lg overflow-hidden border border-stone-800 group-hover:border-amber-700/70 shadow-lg shadow-black/40 transition-colors ${finish ? FOIL_RING : ''}`}>
+      <span className={`relative block w-full aspect-[5/7] bg-stone-800 rounded-lg overflow-hidden border border-stone-800 group-hover:border-amber-700/70 shadow-lg shadow-black/40 transition-colors ${finishStyle?.ring ?? ''}`}>
         {card.imageUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={card.imageUrl} alt="" loading="lazy" className={`w-full h-full object-cover ${card.flaggedForRemoval ? 'opacity-45' : ''}`} />
         ) : (
           <span className="absolute inset-0 flex items-center justify-center p-2 text-center text-xs text-stone-400">{card.displayName}</span>
         )}
-        {finish && <span aria-hidden className="absolute inset-0 pointer-events-none" style={{ background: FOIL_SHEEN }} />}
+        {finishStyle && <span aria-hidden className="absolute inset-0 pointer-events-none" style={{ background: finishStyle.sheen }} />}
         {card.flaggedForRemoval && (
           <span aria-hidden className="absolute top-1.5 left-1.5 px-2 py-0.5 rounded-md bg-amber-500 text-stone-950 text-xs font-bold uppercase tracking-wide">Pull</span>
         )}
@@ -357,7 +369,7 @@ function CardTile({ card, history, onOpen }: { card: BinderCard; history: number
         <span className="font-mono text-stone-100">{money(card.price)}</span>
         <span className="text-xs"><ChangeLabel history={history} /></span>
       </span>
-      {extras && <span className="-mt-1 px-0.5 text-xs text-stone-400">{extras}</span>}
+      {copies && <span className="-mt-1 px-0.5 text-xs text-stone-400">{copies}</span>}
     </button>
   )
 }
