@@ -1,6 +1,6 @@
 import { createServiceClient } from '@/lib/supabase/service'
 import { ScryfallCard, getPrice, getPriceByFoilType, sleep } from '@/lib/scryfall'
-import { getCachedMany, setCached, setManapoolPrice, getCachedPriceByFoilType, cacheKey, setCronTimestamp, CacheEntry } from '@/lib/cache'
+import { getCachedMany, setCached, setManapoolPrice, setManapoolMany, ownedCardPrice, cacheKey, setCronTimestamp, CacheEntry } from '@/lib/cache'
 import { fetchManapoolSinglePrices } from '@/lib/manapool'
 import { fetchTcgPlayerPrice } from '@/lib/tcgplayer'
 import { sendAlertEmail, type AlertItem } from '@/lib/email'
@@ -92,7 +92,9 @@ export async function refreshAllPrices(): Promise<RefreshResult> {
       const foilPrice = getPrice(scryfallCard, true)
       const etchedPrice = getPriceByFoilType(scryfallCard, 'etched')
       const imageUrl = scryfallCard.image_uris?.normal ?? scryfallCard.card_faces?.[0]?.image_uris?.normal ?? null
+      const backImageUrl = scryfallCard.card_faces?.[1]?.image_uris?.normal ?? null
       writes.push(setCached(key, price, foilPrice, imageUrl, {
+        backImageUrl,
         setName: scryfallCard.set_name ?? undefined,
         setCode: scryfallCard.set ?? undefined,
         rarity: scryfallCard.rarity ?? undefined,
@@ -133,11 +135,17 @@ export async function refreshAllPrices(): Promise<RefreshResult> {
   const bucket4h = String(Math.floor(now.getUTCHours() / 4) * 4).padStart(2, '0')
   const dateBucket4h = `${today}T${bucket4h}`
 
+  const binderScryfallIds = [...new Set((binderRows ?? []).map(r => r.scryfall_id).filter((id): id is string => !!id))]
+  const binderManapool = await fetchManapoolSinglePrices(binderScryfallIds)
+  await setManapoolMany(binderManapool)
+  console.log(`[refresh-prices] manapool for binder: ${binderManapool.size}/${binderScryfallIds.length} cards priced, ${elapsed()}`)
+
   for (const row of binderRows ?? []) {
     userCounts.set(row.user_id, (userCounts.get(row.user_id) ?? 0) + 1)
     const key = cacheKey(row.base_name, row.scryfall_id ?? row.set_code ?? '')
     const cached = cacheByKey.get(key) ?? null
-    const cachedPrice = cached ? getCachedPriceByFoilType(cached, row.foil_type ?? 'none') : null
+    const manapool = row.scryfall_id ? binderManapool.get(row.scryfall_id) ?? null : null
+    const cachedPrice = ownedCardPrice(cached, manapool, row.foil_type ?? 'none')
     const price = cachedPrice ?? row.snapshot_price ?? 0
     userTotals.set(row.user_id, (userTotals.get(row.user_id) ?? 0) + price)
     if (cachedPrice != null) {

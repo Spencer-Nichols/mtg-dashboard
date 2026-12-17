@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { fetchByName, fetchCollection, getPrice, getPriceByFoilType, sleep } from '@/lib/scryfall'
-import { getCached, setCached, getCachedPriceByFoilType, cacheKey, setCronTimestamp } from '@/lib/cache'
+import { getCached, getManapoolMany, setCached, ownedCardPrice, cacheKey, setCronTimestamp } from '@/lib/cache'
 
 export const dynamic = 'force-dynamic'
 
@@ -71,6 +71,7 @@ const { data, error } = await supabase
       }
 
       // --- Stream phase ---
+      const manapoolPrices = await getManapoolMany(entries.map(e => e.scryfall_id ?? null))
       let nameOnlyIndex = 0
       for (let i = 0; i < entries.length; i++) {
         const entry = entries[i]
@@ -94,7 +95,7 @@ const { data, error } = await supabase
         }
 
         const foilType = entry.foil_type ?? 'none'
-        const currentPrice = cached ? getCachedPriceByFoilType(cached, foilType) : null
+        const currentPrice = ownedCardPrice(cached, manapoolPrices[i], foilType)
         const costBasis = entry.purchase_price ?? entry.snapshot_price ?? 0
         const pct = currentPrice != null && costBasis > 0
           ? ((currentPrice - costBasis) / costBasis) * 100
