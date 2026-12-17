@@ -23,6 +23,7 @@ export async function GET() {
       snapshotPrice: row.snapshot_price,
       addedAt: row.snapshot_added_at,
       targetPrice: row.target_price,
+      listId: row.list_id ?? null,
     })))
   } catch (e) {
     return NextResponse.json({ error: String(e) }, { status: 500 })
