@@ -79,7 +79,8 @@ export async function PATCH(req: NextRequest) {
   const { id, inBinder, flaggedForRemoval } = await req.json().catch(() => ({}))
   const hasInBinder = typeof inBinder === 'boolean'
   const hasFlag = typeof flaggedForRemoval === 'boolean'
-  if (typeof id !== 'string' || (!hasInBinder && !hasFlag)) {
+  const hasId = typeof id === 'number' || typeof id === 'string'
+  if (!hasId || (!hasInBinder && !hasFlag)) {
     return NextResponse.json({ error: 'Missing id, inBinder or flaggedForRemoval' }, { status: 400 })
   }
   const changes = hasInBinder
