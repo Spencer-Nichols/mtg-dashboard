@@ -15,7 +15,10 @@ interface BinderCard {
   foilType: string
   count: number
   price: number | null
+  purchasePrice: number | null
+  flaggedForRemoval: boolean
   imageUrl: string | null
+  backImageUrl: string | null
   typeLine: string
 }
 
@@ -132,38 +135,78 @@ function ClearBinderModal({ count, onClose, onCleared }: { count: number; onClos
   )
 }
 
-function CardSheet({ card, history, onClose, onRemoved }: { card: BinderCard; history: number[]; onClose: () => void; onRemoved: () => void }) {
-  const [removing, setRemoving] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const finish = finishLabel(card.foilType)
+function paidLabel(purchasePrice: number) {
+  return purchasePrice === 0 ? 'Booster pull' : money(purchasePrice)
+}
 
-  async function remove() {
-    setRemoving(true)
+// The sheet's sparkline starts at what was paid, then follows the recent price history
+function sincePurchaseSeries(card: BinderCard, history: number[]) {
+  if (card.purchasePrice == null) return history
+  const recent = history.length > 0 ? history : card.price != null ? [card.price] : []
+  return [card.purchasePrice, ...recent]
+}
+
+function CardSheet({ card, history, onClose, onRemoved, onFlagChanged }: {
+  card: BinderCard
+  history: number[]
+  onClose: () => void
+  onRemoved: () => void
+  onFlagChanged: (flagged: boolean) => void
+}) {
+  const [saving, setSaving] = useState<'remove' | 'flag' | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [flipped, setFlipped] = useState(false)
+  const finish = finishLabel(card.foilType)
+  const series = sincePurchaseSeries(card, history)
+  const imageUrl = flipped && card.backImageUrl ? card.backImageUrl : card.imageUrl
+
+  async function update(changes: { inBinder: boolean } | { flaggedForRemoval: boolean }, failure: string) {
     setError(null)
     const res = await fetch('/api/binder/pockets', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: card.id, inBinder: false }),
+      body: JSON.stringify({ id: card.id, ...changes }),
     })
-    setRemoving(false)
     if (!res.ok) {
-      setError((await res.json().catch(() => ({}))).error ?? 'Could not take it out')
-      return
+      setError((await res.json().catch(() => ({}))).error ?? failure)
+      return false
     }
-    onRemoved()
+    return true
+  }
+
+  async function remove() {
+    setSaving('remove')
+    const ok = await update({ inBinder: false }, 'Could not take it out')
+    setSaving(null)
+    if (ok) onRemoved()
+  }
+
+  async function toggleFlag() {
+    const next = !card.flaggedForRemoval
+    setSaving('flag')
+    const ok = await update({ flaggedForRemoval: next }, 'Could not save the flag')
+    setSaving(null)
+    if (ok) onFlagChanged(next)
   }
 
   return (
-    <LeagueModal title={card.displayName} size="lg" busy={removing} onClose={onClose}>
+    <LeagueModal title={card.displayName} size="lg" busy={saving != null} onClose={onClose}>
       <div className="flex flex-col sm:flex-row gap-4">
         <div className={`relative w-48 sm:w-72 mx-auto sm:mx-0 aspect-[5/7] bg-stone-800 rounded-xl overflow-hidden shrink-0 ${finish ? FOIL_RING : ''}`}>
-          {card.imageUrl ? (
+          {imageUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={card.imageUrl} alt={card.displayName} className="w-full h-full object-cover" />
+            <img src={imageUrl} alt={card.displayName} className="w-full h-full object-cover" />
           ) : (
             <span className="h-full flex items-center justify-center p-3 text-center text-sm text-stone-400">{card.displayName}</span>
           )}
-          {finish && <span aria-hidden className="absolute inset-0" style={{ background: FOIL_SHEEN }} />}
+          {finish && <span aria-hidden className="absolute inset-0 pointer-events-none" style={{ background: FOIL_SHEEN }} />}
+          {card.backImageUrl && (
+            <button
+              onClick={() => setFlipped(f => !f)}
+              aria-label={flipped ? 'Show front face' : 'Show back face'}
+              className="absolute top-2 right-2 w-10 h-10 rounded-full bg-black/70 text-stone-200 flex items-center justify-center text-lg hover:bg-black/90 transition-colors"
+            >↺</button>
+          )}
         </div>
         <div className="flex-1 min-w-0 flex flex-col gap-4">
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2.5 text-sm sm:text-base content-start">
@@ -173,6 +216,12 @@ function CardSheet({ card, history, onClose, onRemoved }: { card: BinderCard; hi
             <dd className="text-stone-200">{card.setName ?? card.setCode.toUpperCase()}</dd>
             <dt className="text-stone-500">Finish</dt>
             <dd className="text-stone-200 capitalize">{finish ?? 'Non-foil'}</dd>
+            {card.purchasePrice != null && (
+              <>
+                <dt className="text-stone-500">Paid</dt>
+                <dd className="font-mono text-stone-400">{paidLabel(card.purchasePrice)}</dd>
+              </>
+            )}
             {card.count > 1 && (
               <>
                 <dt className="text-stone-500">Copies</dt>
@@ -181,17 +230,27 @@ function CardSheet({ card, history, onClose, onRemoved }: { card: BinderCard; hi
             )}
           </dl>
           <OracleText name={card.baseName} />
-          {history.length >= 2 && (
+          {series.length >= 2 && (
             <div className="flex flex-col gap-1">
-              <span className="flex items-baseline justify-between text-xs text-stone-400">Last 14 days <ChangeLabel history={history} /></span>
+              <span className="flex items-baseline justify-between text-xs text-stone-400">
+                {card.purchasePrice != null ? 'Since you paid, then last 14 days' : 'Last 14 days'} <ChangeLabel history={series} />
+              </span>
               <div className="bg-stone-950 border border-stone-800 rounded-lg px-3 py-2">
-                <Sparkline values={history} className="w-full h-12" />
+                <Sparkline values={series} className="w-full h-12" />
               </div>
             </div>
           )}
           <div className="flex flex-col gap-2 sm:mt-auto">
             <ModalError error={error} />
-            <PrimaryButton onClick={remove} disabled={removing}>{removing ? 'Taking out…' : 'Take out of binder'}</PrimaryButton>
+            <button
+              onClick={toggleFlag}
+              disabled={saving != null}
+              aria-pressed={card.flaggedForRemoval}
+              className={`w-full px-4 py-3 rounded-xl text-sm font-medium border disabled:opacity-50 transition-colors ${card.flaggedForRemoval ? 'border-amber-600 bg-amber-950/40 text-amber-300' : 'border-stone-700 text-stone-200 hover:border-stone-500'}`}
+            >
+              {saving === 'flag' ? 'Saving…' : card.flaggedForRemoval ? '✓ Flagged to pull' : 'Flag to pull'}
+            </button>
+            <PrimaryButton onClick={remove} disabled={saving != null}>{saving === 'remove' ? 'Taking out…' : 'Take out of binder'}</PrimaryButton>
             <p className="text-xs text-stone-500 text-center">It stays in your Collection.</p>
           </div>
         </div>
@@ -275,20 +334,24 @@ function ValueStrip({ value, count, series }: { value: number; count: number; se
 function CardTile({ card, history, onOpen }: { card: BinderCard; history: number[]; onOpen: () => void }) {
   const finish = finishLabel(card.foilType)
   const extras = [finish, card.count > 1 ? `${card.count}×` : null].filter(Boolean).join(' · ')
+  const flagNote = card.flaggedForRemoval ? ', flagged to pull' : ''
   return (
     <button
       onClick={onOpen}
-      aria-label={`${card.displayName}, ${money(card.price)}${extras ? `, ${extras}` : ''}`}
+      aria-label={`${card.displayName}, ${money(card.price)}${extras ? `, ${extras}` : ''}${flagNote}`}
       className="group flex flex-col gap-1.5 text-left min-w-0"
     >
       <span className={`relative block w-full aspect-[5/7] bg-stone-800 rounded-lg overflow-hidden border border-stone-800 group-hover:border-amber-700/70 shadow-lg shadow-black/40 transition-colors ${finish ? FOIL_RING : ''}`}>
         {card.imageUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={card.imageUrl} alt="" loading="lazy" className="w-full h-full object-cover" />
+          <img src={card.imageUrl} alt="" loading="lazy" className={`w-full h-full object-cover ${card.flaggedForRemoval ? 'opacity-45' : ''}`} />
         ) : (
           <span className="absolute inset-0 flex items-center justify-center p-2 text-center text-xs text-stone-400">{card.displayName}</span>
         )}
         {finish && <span aria-hidden className="absolute inset-0 pointer-events-none" style={{ background: FOIL_SHEEN }} />}
+        {card.flaggedForRemoval && (
+          <span aria-hidden className="absolute top-1.5 left-1.5 px-2 py-0.5 rounded-md bg-amber-500 text-stone-950 text-xs font-bold uppercase tracking-wide">Pull</span>
+        )}
       </span>
       <span className="flex items-baseline justify-between gap-2 px-0.5 text-sm">
         <span className="font-mono text-stone-100">{money(card.price)}</span>
@@ -692,6 +755,11 @@ export default function BinderPage() {
           onRemoved={() => {
             setSelected(null)
             setCards(prev => prev?.filter(c => c.id !== selected.id) ?? null)
+          }}
+          onFlagChanged={flagged => {
+            const updated = { ...selected, flaggedForRemoval: flagged }
+            setSelected(updated)
+            setCards(prev => prev?.map(c => (c.id === updated.id ? updated : c)) ?? null)
           }}
         />
       )}

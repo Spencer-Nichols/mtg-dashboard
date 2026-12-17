@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { fetchCollection, getPrice, getPriceByFoilType } from '@/lib/scryfall'
-import { getCachedMany, setCached, getCachedPriceByFoilType, cacheKey, type CacheEntry } from '@/lib/cache'
+import { getCachedMany, getManapoolMany, setCached, ownedCardPrice, cacheKey, type CacheEntry } from '@/lib/cache'
 import { typeLine } from '@/lib/deck-ideas'
 
 export const dynamic = 'force-dynamic'
@@ -14,7 +14,7 @@ export async function GET() {
 
   const { data, error } = await supabase
     .from('binder_cards')
-    .select('id, display_name, base_name, set_code, scryfall_id, foil_type, count')
+    .select('id, display_name, base_name, set_code, scryfall_id, foil_type, count, purchase_price, flagged_for_removal')
     .eq('user_id', user.id)
     .eq('in_binder', true)
 
@@ -25,13 +25,17 @@ export async function GET() {
   const rows = data ?? []
 
   const keys = rows.map(r => cacheKey(r.base_name, r.scryfall_id ?? r.set_code ?? ''))
-  const cached = await getCachedMany(keys)
+  const [cached, manapool] = await Promise.all([getCachedMany(keys), getManapoolMany(rows.map(r => r.scryfall_id))])
   const byKey = new Map<string, CacheEntry>()
   rows.forEach((_, i) => { if (cached[i]) byKey.set(keys[i], cached[i]!) })
 
-  const needsFetch = rows.filter((r, i) => r.scryfall_id && !byKey.get(keys[i])?.typeLine)
+  // Older cache entries were written without backImageUrl, so refetch those to find double-faced cards
+  const needsFetch = rows.filter((r, i) => {
+    const entry = byKey.get(keys[i])
+    return r.scryfall_id && (!entry?.typeLine || entry.backImageUrl === undefined)
+  })
   if (needsFetch.length > 0) {
-    console.log(`[binder/pockets] fetching ${needsFetch.length} cards from Scryfall for type lines`)
+    console.log(`[binder/pockets] fetching ${needsFetch.length} cards from Scryfall for type lines and back faces`)
     const cards = await fetchCollection(needsFetch.map(r => r.scryfall_id as string))
     for (const r of needsFetch) {
       const card = cards.get(r.scryfall_id as string)
@@ -57,8 +61,11 @@ export async function GET() {
       setName: entry?.setName ?? null,
       foilType: r.foil_type ?? 'none',
       count: r.count ?? 1,
-      price: entry ? getCachedPriceByFoilType(entry, r.foil_type ?? 'none') : null,
+      price: ownedCardPrice(entry ?? null, manapool[i], r.foil_type ?? 'none'),
+      purchasePrice: r.purchase_price ?? null,
+      flaggedForRemoval: r.flagged_for_removal ?? false,
       imageUrl: entry?.imageUrl ?? null,
+      backImageUrl: entry?.backImageUrl ?? null,
       typeLine: entry?.typeLine ?? '',
     }
   })
@@ -66,12 +73,18 @@ export async function GET() {
   return NextResponse.json({ cards })
 }
 
-// Mark or unmark one collection card as being in the binder
+// Mark or unmark one collection card as being in the binder, or flag it to be pulled out later.
+// Taking a card out also clears its flag.
 export async function PATCH(req: NextRequest) {
-  const { id, inBinder } = await req.json().catch(() => ({}))
-  if (typeof id !== 'string' || typeof inBinder !== 'boolean') {
-    return NextResponse.json({ error: 'Missing id or inBinder' }, { status: 400 })
+  const { id, inBinder, flaggedForRemoval } = await req.json().catch(() => ({}))
+  const hasInBinder = typeof inBinder === 'boolean'
+  const hasFlag = typeof flaggedForRemoval === 'boolean'
+  if (typeof id !== 'string' || (!hasInBinder && !hasFlag)) {
+    return NextResponse.json({ error: 'Missing id, inBinder or flaggedForRemoval' }, { status: 400 })
   }
+  const changes = hasInBinder
+    ? { in_binder: inBinder, ...(inBinder ? {} : { flagged_for_removal: false }) }
+    : { flagged_for_removal: flaggedForRemoval }
 
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
@@ -79,7 +92,7 @@ export async function PATCH(req: NextRequest) {
 
   const { data, error } = await supabase
     .from('binder_cards')
-    .update({ in_binder: inBinder })
+    .update(changes)
     .eq('user_id', user.id)
     .eq('id', id)
     .select('id')
@@ -100,7 +113,7 @@ export async function DELETE() {
 
   const { data, error } = await supabase
     .from('binder_cards')
-    .update({ in_binder: false })
+    .update({ in_binder: false, flagged_for_removal: false })
     .eq('user_id', user.id)
     .eq('in_binder', true)
     .select('id')
