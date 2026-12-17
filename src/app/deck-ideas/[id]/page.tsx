@@ -87,6 +87,7 @@ export default function DeckIdeaPage() {
   const [deleting, setDeleting] = useState(false)
   const [threshold, setThreshold] = useState('5')
   const [sending, setSending] = useState(false)
+  const [sendAsList, setSendAsList] = useState(false)
   const [sendResult, setSendResult] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
@@ -173,11 +174,12 @@ export default function DeckIdeaPage() {
       const res = await fetch(`/api/deck-ideas/${id}/wishlist`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ threshold: minPrice, mode }),
+        body: JSON.stringify({ threshold: minPrice, mode, asList: sendAsList }),
       })
       const result = await res.json()
       if (!res.ok) throw new Error(result.error ?? 'Failed to add cards')
-      const parts = [`Added ${result.added.length} card${result.added.length === 1 ? '' : 's'} to your wishlist.`]
+      const destination = sendAsList && result.added.length > 0 ? `a new “${deck.name}” wishlist list` : 'your wishlist'
+      const parts = [`Added ${result.added.length} card${result.added.length === 1 ? '' : 's'} to ${destination}.`]
       if (result.skipped.length > 0) parts.push(`${result.skipped.length} already there.`)
       if (result.limitReached) parts.push('Wishlist limit reached (100 cards).')
       setSendResult(parts.join(' '))
@@ -422,12 +424,21 @@ export default function DeckIdeaPage() {
                 />
               </span>
             </label>
+            <label className="flex items-center gap-2 text-sm text-stone-300">
+              <input
+                type="checkbox"
+                checked={sendAsList}
+                onChange={e => setSendAsList(e.target.checked)}
+                className="w-4 h-4 accent-amber-600"
+              />
+              Keep them in their own list
+            </label>
             <button
               onClick={sendToWishlist}
               disabled={sending || sendable === 0}
               className="w-full px-4 py-2.5 rounded-xl text-sm font-medium bg-amber-950/60 border border-amber-700/50 hover:bg-amber-900/60 text-amber-200 disabled:opacity-50 transition-colors"
             >
-              {sending ? 'Adding…' : `Send ${sendable} card${sendable === 1 ? '' : 's'} to singles wishlist`}
+              {sending ? 'Adding…' : `Send ${sendable} card${sendable === 1 ? '' : 's'} to ${sendAsList ? 'a wishlist list' : 'singles wishlist'}`}
             </button>
             {sendResult && <p className="text-xs text-stone-400">{sendResult}</p>}
           </section>

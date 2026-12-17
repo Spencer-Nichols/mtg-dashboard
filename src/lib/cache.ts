@@ -55,6 +55,41 @@ export function getCachedPriceByFoilType(cached: CacheEntry, foilType: string): 
   return cached.price
 }
 
+// Manapool prices for owned cards live under their own key so Scryfall cache writes can't wipe them
+export interface ManapoolFinishPrices {
+  price: number | null
+  foilPrice: number | null
+  etchedPrice: number | null
+}
+
+function manapoolKey(scryfallId: string) {
+  return `manapool:${scryfallId}`
+}
+
+export async function setManapoolMany(prices: Map<string, ManapoolFinishPrices>) {
+  if (prices.size === 0) return
+  const pipeline = redis.pipeline()
+  for (const [scryfallId, entry] of prices) pipeline.set(manapoolKey(scryfallId), entry, { ex: TTL_SECONDS })
+  await pipeline.exec()
+}
+
+export async function getManapoolMany(scryfallIds: (string | null)[]): Promise<(ManapoolFinishPrices | null)[]> {
+  const ids = scryfallIds.filter((id): id is string => !!id)
+  if (ids.length === 0) return scryfallIds.map(() => null)
+  const found = await redis.mget<(ManapoolFinishPrices | null)[]>(...ids.map(manapoolKey))
+  const byId = new Map(ids.map((id, i) => [id, found[i]]))
+  return scryfallIds.map(id => (id ? byId.get(id) ?? null : null))
+}
+
+// Owned cards are valued at the Manapool price when Manapool has one, Scryfall otherwise
+export function ownedCardPrice(cached: CacheEntry | null, manapool: ManapoolFinishPrices | null, foilType: string): number | null {
+  let manapoolPrice = manapool?.price ?? null
+  if (foilType === 'foil') manapoolPrice = manapool?.foilPrice ?? null
+  if (foilType === 'etched') manapoolPrice = manapool?.etchedPrice ?? manapool?.foilPrice ?? null
+  if (manapoolPrice != null) return manapoolPrice
+  return cached ? getCachedPriceByFoilType(cached, foilType) : null
+}
+
 export function cacheKey(name: string, setCode: string) {
   return `price:${name.toLowerCase()}|${setCode.toLowerCase()}`
 }

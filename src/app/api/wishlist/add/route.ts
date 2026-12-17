@@ -3,7 +3,7 @@ import { createClient } from '@/lib/supabase/server'
 import { fetchByName, fetchById, searchCards, getPrice, frameSuffix } from '@/lib/scryfall'
 
 export async function POST(req: NextRequest) {
-  const { name, setCode, scryfallId, note } = await req.json()
+  const { name, setCode, scryfallId, note, listId } = await req.json()
   if (!name?.trim()) return NextResponse.json({ error: 'Missing card name' }, { status: 400 })
 
   const supabase = await createClient()
@@ -16,6 +16,11 @@ export async function POST(req: NextRequest) {
     .eq('user_id', user.id)
   if ((count ?? 0) >= 100) {
     return NextResponse.json({ error: 'Wishlist limit reached (100 cards)' }, { status: 403 })
+  }
+
+  if (listId != null) {
+    const { data: list } = await supabase.from('wishlist_lists').select('id').eq('user_id', user.id).eq('id', listId).maybeSingle()
+    if (!list) return NextResponse.json({ error: 'List not found' }, { status: 404 })
   }
 
   const card = scryfallId
@@ -57,6 +62,7 @@ export async function POST(req: NextRequest) {
     tcgplayer_id: resolved.tcgplayer_id ?? null,
     snapshot_price: price ?? null,
     snapshot_added_at: new Date().toISOString(),
+    list_id: listId ?? null,
   })
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })

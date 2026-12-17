@@ -143,7 +143,7 @@ export async function POST(req: NextRequest) {
   const removedIds = leaving.map(r => r.id)
   const matchedIds = result.matched.map(r => r.id)
   if (removedIds.length > 0) {
-    const { error: e } = await supabase.from('binder_cards').update({ in_binder: false }).eq('user_id', user.id).in('id', removedIds)
+    const { error: e } = await supabase.from('binder_cards').update({ in_binder: false, flagged_for_removal: false }).eq('user_id', user.id).in('id', removedIds)
     if (e) return NextResponse.json({ error: e.message }, { status: 500 })
   }
   if (matchedIds.length > 0) {

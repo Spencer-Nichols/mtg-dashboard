@@ -9,7 +9,7 @@ const WISHLIST_LIMIT = 100
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const { threshold, mode } = await req.json()
+  const { threshold, mode, asList } = await req.json()
   const minPrice = Number(threshold)
   if (!Number.isFinite(minPrice) || minPrice < 0) return NextResponse.json({ error: 'Invalid price threshold' }, { status: 400 })
   const useCheapest = mode !== 'exact'
@@ -74,8 +74,21 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     })
   }
 
+  // Optionally group the cards under a wishlist list named after the deck, so they don't mix with other singles
+  let listId: string | null = null
+  if (asList === true && rows.length > 0) {
+    const { data: list, error: listError } = await supabase
+      .from('wishlist_lists')
+      .insert({ user_id: user.id, name: deck.name })
+      .select('id')
+      .single()
+    if (listError) return NextResponse.json({ error: listError.message }, { status: 500 })
+    listId = list.id
+    console.log(`[deck-ideas/wishlist] created list "${deck.name}" for ${rows.length} cards`)
+  }
+
   if (rows.length > 0) {
-    const { error } = await supabase.from('wishlist_singles').insert(rows)
+    const { error } = await supabase.from('wishlist_singles').insert(rows.map(r => ({ ...r, list_id: listId })))
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   }
 

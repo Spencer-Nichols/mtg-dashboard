@@ -643,7 +643,12 @@ function SealedProductTile({ item, onDelete, sparkline, isAtl, targetPrice, onSe
 }
 
 export default function WishlistPage() {
-  const [singles, setSingles] = useState<{ name: string; note?: string; snapshotPrice: number | null; targetPrice?: number | null }[]>([])
+  const [singles, setSingles] = useState<{ name: string; note?: string; snapshotPrice: number | null; targetPrice?: number | null; listId?: string | null }[]>([])
+  const [lists, setLists] = useState<{ id: string; name: string }[]>([])
+  const [addListId, setAddListId] = useState<string>('')
+  const [newListName, setNewListName] = useState<string | null>(null)
+  const [openLists, setOpenLists] = useState<Set<string>>(new Set())
+  const [deletingList, setDeletingList] = useState<{ id: string; name: string; count: number } | null>(null)
   const [results, setResults] = useState<Map<string, CardResult>>(new Map())
   const [streaming, setStreaming] = useState(false)
   const [progress, setProgress] = useState(0)
@@ -798,6 +803,10 @@ export default function WishlistPage() {
           startStream()
         }
       })
+    fetch('/api/wishlist/lists')
+      .then(r => (r.ok ? r.json() : []))
+      .then(data => { if (Array.isArray(data)) setLists(data) })
+      .catch(() => {})
     fetch('/api/wishlist/history').then(r => r.json()).then(h => {
       if (h && typeof h === 'object') {
         setWishlistHistory(h)
@@ -1137,7 +1146,7 @@ export default function WishlistPage() {
     const res = await fetch('/api/wishlist/add', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: name.trim(), setCode, scryfallId }),
+      body: JSON.stringify({ name: name.trim(), setCode, scryfallId, listId: addListId || null }),
     })
     const data = await res.json()
     if (data.candidates) {
@@ -1146,7 +1155,8 @@ export default function WishlistPage() {
     } else if (!res.ok) {
       setAddStatus({ type: 'error', message: data.error })
     } else {
-      setAddStatus({ type: 'success', message: `Added ${data.name} — $${data.price?.toFixed(2) ?? '?'}` })
+      const listName = lists.find(l => l.id === addListId)?.name
+      setAddStatus({ type: 'success', message: `Added ${data.name}${listName ? ` to ${listName}` : ''} — $${data.price?.toFixed(2) ?? '?'}` })
       setAddQuery('')
       setResults(prev => {
         const next = new Map(prev)
@@ -1193,6 +1203,57 @@ export default function WishlistPage() {
     })
     setSingles(prev => prev.filter(s => s.name !== name))
     setResults(prev => { const next = new Map(prev); next.delete(name); return next })
+  }
+
+  async function createList() {
+    const name = newListName?.trim()
+    if (!name) return
+    const res = await fetch('/api/wishlist/lists', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name }),
+    })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) {
+      setAddStatus({ type: 'error', message: data.error ?? 'Could not create the list' })
+      return
+    }
+    setLists(prev => [...prev, data])
+    setAddListId(data.id)
+    setOpenLists(prev => new Set(prev).add(data.id))
+    setNewListName(null)
+  }
+
+  async function deleteList(id: string) {
+    const res = await fetch('/api/wishlist/lists', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id }),
+    })
+    setDeletingList(null)
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}))
+      setAddStatus({ type: 'error', message: data.error ?? 'Could not delete the list' })
+      return
+    }
+    const removedNames = new Set(singles.filter(s => s.listId === id).map(s => s.name))
+    setLists(prev => prev.filter(l => l.id !== id))
+    if (addListId === id) setAddListId('')
+    setSingles(prev => prev.filter(s => s.listId !== id))
+    setResults(prev => {
+      const next = new Map(prev)
+      removedNames.forEach(n => next.delete(n))
+      return next
+    })
+  }
+
+  function toggleList(id: string) {
+    setOpenLists(prev => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
   }
 
   function requestMoveToBinder(name: string) {
@@ -1297,9 +1358,32 @@ export default function WishlistPage() {
   }
 
   const atlWishlistRows = rows.filter(r => isAtlWishlistCard(r.currentPrice, r.displayName, r.snapshotPrice, r.targetPrice))
-  const totalValue = rows.reduce((sum, r) => sum + (r.currentPrice ?? r.snapshotPrice), 0)
-  const totalSnapshot = rows.reduce((sum, r) => sum + r.snapshotPrice, 0)
+  // Cards in a named list get their own section; the Singles section shows the rest
+  const listIdByName = new Map(singles.map(s => [s.name, s.listId ?? null]))
+  const inMainSingles = (r: CardResult) => !listIdByName.get(r.displayName)
+  const mainRows = rows.filter(inMainSingles)
+  const sectionValue = (sectionRows: CardResult[]) => sectionRows.reduce((sum, r) => sum + (r.currentPrice ?? r.snapshotPrice), 0)
+  const totalValue = sectionValue(mainRows)
+  const totalSnapshot = mainRows.reduce((sum, r) => sum + r.snapshotPrice, 0)
   const totalDelta = results.size > 0 ? totalValue - totalSnapshot : null
+
+  const renderCardGrid = (sectionRows: CardResult[]) => (
+    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 lg:gap-3">
+      {[...sectionRows].sort((a, b) => (a.pct ?? 1) - (b.pct ?? 1)).map(row => (
+        <WishlistCard
+          key={row.displayName}
+          row={row}
+          onDelete={deleteCard}
+          onMoveToBinder={requestMoveToBinder}
+          sparkline={wishlistHistory[row.displayName]?.map(h => h.price)}
+          isStale={isStaleLoser(row) && (row.pct ?? 0) < -0.05}
+          isAtl={isAtlWishlistCard(row.currentPrice, row.displayName, row.snapshotPrice, row.targetPrice)}
+          targetPrice={row.targetPrice}
+          onSetTargetPrice={updateWishlistTargetPrice}
+        />
+      ))}
+    </div>
+  )
 
   const sealedResultsList = Array.from(sealedResults.values())
   const sealedGainers = sealedResultsList.filter(r => (r.pct ?? 0) > 0.05)
@@ -1401,9 +1485,38 @@ export default function WishlistPage() {
             onKeyDown={e => { if (e.key === 'Enter' && !showDropdown) addCard(); if (e.key === 'Escape') setShowDropdown(false) }}
             onFocus={() => addCandidates.length > 0 && setShowDropdown(true)}
             placeholder="Add a card to wishlist..."
-            className="flex-1 bg-stone-900 border border-stone-700 rounded-lg px-4 py-2.5 text-base sm:text-sm text-stone-100 placeholder-stone-500 focus:outline-none focus:border-amber-600 transition-colors"
+            className="flex-1 min-w-0 bg-stone-900 border border-stone-700 rounded-lg px-4 py-2.5 text-base sm:text-sm text-stone-100 placeholder-stone-500 focus:outline-none focus:border-amber-600 transition-colors"
           />
+          <select
+            value={newListName != null ? '__new' : addListId}
+            onChange={e => {
+              if (e.target.value === '__new') { setNewListName(''); return }
+              setNewListName(null)
+              setAddListId(e.target.value)
+            }}
+            aria-label="Add to"
+            className="w-32 sm:w-44 shrink-0 bg-stone-900 border border-stone-700 rounded-lg px-2 py-2.5 text-base sm:text-sm text-stone-200 focus:outline-none focus:border-amber-600"
+          >
+            <option value="">Singles</option>
+            {lists.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
+            <option value="__new">+ New list…</option>
+          </select>
         </div>
+        {newListName != null && (
+          <div className="flex gap-2 mt-2">
+            <input
+              autoFocus
+              value={newListName}
+              onChange={e => setNewListName(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter') createList(); if (e.key === 'Escape') setNewListName(null) }}
+              maxLength={60}
+              placeholder="List name, e.g. Atraxa retool"
+              className="flex-1 min-w-0 bg-stone-900 border border-stone-700 rounded-lg px-4 py-2.5 text-base sm:text-sm text-stone-100 placeholder-stone-500 focus:outline-none focus:border-amber-600"
+            />
+            <button onClick={createList} disabled={!newListName.trim()} className="px-4 rounded-lg text-sm font-medium bg-amber-950/60 border border-amber-700/50 text-amber-200 hover:bg-amber-900/60 disabled:opacity-50 transition-colors">Create</button>
+            <button onClick={() => setNewListName(null)} className="px-3 rounded-lg text-sm text-stone-400 hover:text-stone-200 transition-colors">Cancel</button>
+          </div>
+        )}
         {showDropdown && addCandidates.length > 0 && (
           <div className="absolute z-40 top-full left-0 right-12 mt-1 bg-stone-900 border border-stone-700 rounded-xl overflow-hidden shadow-2xl">
             {addCandidates.map(c => (
@@ -1842,7 +1955,7 @@ export default function WishlistPage() {
         )}
       </div>
 
-      {rows.length > 0 && (
+      {mainRows.length > 0 && (
         <div id="wishlist-cards" className="flex flex-col gap-4 mb-8">
           <button
             onClick={() => setCardsOpen(o => !o)}
@@ -1851,9 +1964,9 @@ export default function WishlistPage() {
             <div className="flex-1 min-w-0">
               <h2 className="text-stone-300 font-semibold">Singles</h2>
               <p className="text-xs text-stone-600 mt-0.5">
-                {rows.length} {rows.length === 1 ? 'card' : 'cards'} tracked
-                {results.size > 0 && ` · ${gainers.length} up · ${losers.length} down · ${flat.length} flat`}
-                {pending.length > 0 && ` · ${pending.length} pending`}
+                {mainRows.length} {mainRows.length === 1 ? 'card' : 'cards'} tracked
+                {results.size > 0 && ` · ${gainers.filter(inMainSingles).length} up · ${losers.filter(inMainSingles).length} down · ${flat.filter(inMainSingles).length} flat`}
+                {pending.filter(inMainSingles).length > 0 && ` · ${pending.filter(inMainSingles).length} pending`}
                 {updatedAt && ` · updated ${updatedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}
               </p>
             </div>
@@ -1871,25 +1984,54 @@ export default function WishlistPage() {
               </span>
             )}
           </button>
-          {cardsOpen && (
-            <>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 lg:gap-3">
-              {[...rows].sort((a, b) => (a.pct ?? 1) - (b.pct ?? 1)).map(row => (
-                <WishlistCard
-                  key={row.displayName}
-                  row={row}
-                  onDelete={deleteCard}
-                  onMoveToBinder={requestMoveToBinder}
-                  sparkline={wishlistHistory[row.displayName]?.map(h => h.price)}
-                  isStale={isStaleLoser(row) && (row.pct ?? 0) < -0.05}
-                  isAtl={isAtlWishlistCard(row.currentPrice, row.displayName, row.snapshotPrice, row.targetPrice)}
-                  targetPrice={row.targetPrice}
-                  onSetTargetPrice={updateWishlistTargetPrice}
-                />
-              ))}
+          {cardsOpen && renderCardGrid(mainRows)}
+        </div>
+      )}
+
+      {lists.map(list => {
+        const listRows = rows.filter(r => listIdByName.get(r.displayName) === list.id)
+        const open = openLists.has(list.id)
+        const value = sectionValue(listRows)
+        return (
+          <section key={list.id} className="flex flex-col gap-4 mb-8">
+            <div className="flex items-center gap-2">
+              <button onClick={() => toggleList(list.id)} aria-expanded={open} className="flex-1 min-w-0 flex items-center gap-2 text-left">
+                <div className="flex-1 min-w-0">
+                  <h2 className="text-stone-300 font-semibold truncate">{list.name}</h2>
+                  <p className="text-xs text-stone-600 mt-0.5">{listRows.length} {listRows.length === 1 ? 'card' : 'cards'} · list</p>
+                </div>
+                <span className="text-stone-400 text-sm shrink-0">{open ? '▲' : '▼'}</span>
+                {value > 0 && <span className="font-mono text-sm font-semibold text-stone-100 shrink-0">~${value.toFixed(2)}</span>}
+              </button>
+              <button
+                onClick={() => setDeletingList({ id: list.id, name: list.name, count: listRows.length })}
+                aria-label={`Delete ${list.name}`}
+                className="min-h-10 px-2 text-xs text-stone-500 hover:text-red-400 transition-colors shrink-0"
+              >
+                Delete
+              </button>
             </div>
-            </>
-          )}
+            {open && (listRows.length > 0
+              ? renderCardGrid(listRows)
+              : <p className="text-sm text-stone-500">No cards yet. Pick this list next to the search box to add some.</p>)}
+          </section>
+        )
+      })}
+
+      {deletingList && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70" onClick={e => { if (e.target === e.currentTarget) setDeletingList(null) }}>
+          <div className="bg-stone-900 border border-stone-700 rounded-2xl w-full max-w-sm p-5 flex flex-col gap-4 shadow-2xl">
+            <h2 className="text-stone-100 font-semibold">Delete {deletingList.name}?</h2>
+            <p className="text-sm text-stone-400">
+              {deletingList.count > 0
+                ? `The ${deletingList.count} card${deletingList.count === 1 ? '' : 's'} in it come off your wishlist too.`
+                : 'The list is empty.'}
+            </p>
+            <div className="flex flex-col-reverse sm:flex-row gap-2">
+              <button onClick={() => setDeletingList(null)} className="w-full px-4 py-2.5 rounded-xl text-sm font-medium border border-stone-700 text-stone-200 hover:border-stone-500 transition-colors">Cancel</button>
+              <button onClick={() => deleteList(deletingList.id)} className="w-full px-4 py-2.5 rounded-xl text-sm font-medium bg-red-950/60 border border-red-800/60 text-red-200 hover:bg-red-900/60 transition-colors">Delete list</button>
+            </div>
+          </div>
         </div>
       )}
 
