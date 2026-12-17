@@ -192,7 +192,7 @@ function CardSheet({ card, history, onClose, onRemoved, onFlagChanged }: {
   return (
     <LeagueModal title={card.displayName} size="lg" busy={saving != null} onClose={onClose}>
       <div className="flex flex-col sm:flex-row gap-4">
-        <div className={`relative w-48 sm:w-72 mx-auto sm:mx-0 aspect-[5/7] bg-stone-800 rounded-xl overflow-hidden shrink-0 ${finish ? FOIL_RING : ''}`}>
+        <div className={`relative w-48 sm:w-72 mx-auto sm:mx-0 sm:self-start aspect-[5/7] bg-stone-800 rounded-xl overflow-hidden shrink-0 ${finish ? FOIL_RING : ''}`}>
           {imageUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={imageUrl} alt={card.displayName} className="w-full h-full object-cover" />
