@@ -332,7 +332,7 @@ export interface SwapTakeInput {
 export function underdogSwap(state: LeagueState, actorId: string, takes: SwapTakeInput[]) {
   requireMember(state, actorId)
   seasonOpen(state)
-  if (underdogId(state, computeSeason(state)) !== actorId) throw new LeagueError('Only the player in last place can use the Underdog Swap', 403)
+  if (underdogId(state, computeSeason(state)) !== actorId) throw new LeagueError('Only a player who finished last twice in a row can use the Underdog Swap', 403)
   if (state.swaps.some(s => s.week === state.week)) throw new LeagueError('The Underdog Swap was already used this week')
   if (takes.length === 0) throw new LeagueError('Pick at least one card to take')
   const opponents = new Set(takes.map(t => t.fromId))

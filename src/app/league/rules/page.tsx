@@ -83,7 +83,7 @@ export default async function LeagueRulesPage() {
       <Section id="streaks" title="Streaks and catch-up">
         <li><strong className="text-stone-100">Underdog Boost:</strong> after 3 straight 4th-place finishes, start your next game with {settings.boostLife} life instead of {settings.startingLife}. It ends once you finish 3rd or better.</li>
         <li><strong className="text-stone-100">Bounty:</strong> after 2 straight wins, anyone who eliminates you earns +{settings.bountyBonus} bonus point. The bounty ends when you fail to win a game.</li>
-        <li><strong className="text-stone-100">Underdog Swap:</strong> starting after game 2, the player in last place may, once per week, take 1 card from each opponent&apos;s unused pulls (pulled cards not in a deck). In exchange, they give back a card of the same rarity from their own pulls. Opponents can&apos;t refuse. Original precon cards are protected.</li>
+        <li><strong className="text-stone-100">Underdog Swap:</strong> a player who finished last in 2 games in a row may, once per week, take 1 card from each opponent&apos;s unused pulls (pulled cards not in a deck). In exchange, they give back a card of the same rarity from their own pulls. Opponents can&apos;t refuse. Original precon cards are protected.</li>
       </Section>
 
       <Section id="trading" title="Trading">

@@ -19,6 +19,8 @@ export interface CardView {
   price: number | null
   addedToBinder: boolean
   binderLine: string
+  openedAt: string | null
+  openedOn: string | null
   outsideColors?: boolean
 }
 
@@ -50,6 +52,8 @@ function cardView(c: LeagueCard, state: LeagueState, prices: PriceMap): CardView
     source,
     price: prices.get(c.id) ?? null,
     addedToBinder: !!c.addedToBinder,
+    openedAt: pack?.openedAt ?? null,
+    openedOn: pack ? openedOn(state, pack.openedAt) : null,
     binderLine: c.printing
       ? `${c.name} (${c.printing.setCode}) ${c.printing.collectorNumber}${c.printing.foil ? ' // foil' : ''}`
       : `${c.name} (${c.origin === 'pull' ? state.settings.packSet ?? 'trk' : 'trc'})`,

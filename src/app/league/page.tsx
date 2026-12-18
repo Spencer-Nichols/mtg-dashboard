@@ -223,14 +223,14 @@ export default function LeaguePage() {
           <p className={sectionTitle}>Underdog Swap</p>
           {data.underdog ? (
             <>
-              <p className="text-stone-100">{data.underdog.name} is in last place</p>
+              <p className="text-stone-100">{data.underdog.name} finished last twice in a row</p>
               <p className="text-xs text-stone-400">{data.underdog.used ? 'Used this week' : 'Available once this week'}</p>
               {viewer.isUnderdog && (
                 <button onClick={() => setModal('swap')} className="self-start text-sm font-semibold text-amber-400 hover:text-amber-300">Open swap</button>
               )}
             </>
           ) : (
-            <p className="text-xs text-stone-400">Opens after game 2</p>
+            <p className="text-xs text-stone-400">Opens for a player who finishes last twice in a row</p>
           )}
         </div>
       </section>

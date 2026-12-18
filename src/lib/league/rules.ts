@@ -16,6 +16,7 @@ export interface MemberStats {
   finishes: (number | null)[]
   hasBounty: boolean
   hasBoost: boolean
+  lastStreak: number
   reserveEarned: boolean
   byeUsed: boolean
   packsOwed: Record<PackKind, number>
@@ -102,6 +103,7 @@ export function computeSeason(state: LeagueState): Season {
       finishes: [],
       hasBounty: false,
       hasBoost: false,
+      lastStreak: 0,
       reserveEarned: false,
       byeUsed: state.byes.some(b => b.memberId === m.id),
       packsOwed: { ...emptyPacks(), opening: settings.openingPacks },
@@ -149,7 +151,8 @@ export function computeSeason(state: LeagueState): Season {
 
   for (const s of stats.values()) {
     s.hasBounty = (winStreak.get(s.memberId) ?? 0) >= 2
-    s.hasBoost = (lastStreak.get(s.memberId) ?? 0) >= 3
+    s.lastStreak = lastStreak.get(s.memberId) ?? 0
+    s.hasBoost = s.lastStreak >= 3
   }
   for (const pack of state.packs) {
     const s = stats.get(pack.memberId)
@@ -180,12 +183,11 @@ export function findMember(state: LeagueState, id: string): Member | undefined {
   return state.members.find(m => m.id === id)
 }
 
-// The swap first opens once game 2 is in, so it can be used heading into game 3.
-const UNDERDOG_FROM_GAMES = 2
-
+// Only a player who finished last in their two most recent games can swap. If two qualify, the lower in the standings gets it.
 export function underdogId(state: LeagueState, season: Season) {
-  if (state.games.length < UNDERDOG_FROM_GAMES || season.complete) return null
-  return season.standings[season.standings.length - 1]?.memberId ?? null
+  if (season.complete) return null
+  const streaking = season.standings.filter(s => s.lastStreak >= 2)
+  return streaking[streaking.length - 1]?.memberId ?? null
 }
 
 // Only accepted trades use up the weekly limit; open offers don't.
