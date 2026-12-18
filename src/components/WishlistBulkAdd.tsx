@@ -231,7 +231,7 @@ export default function WishlistBulkAdd({ lists, defaultListId, onClose, onListC
                       ? <img src={row.imageUrl} alt="" className="w-10 h-14 rounded object-cover shrink-0" />
                       : <div className="w-10 h-14 rounded bg-stone-800 shrink-0" />}
                     <div className="flex-1 min-w-0">
-                      <p className="text-sm text-stone-100 font-medium truncate">{row.name}</p>
+                      <p className="text-sm text-stone-100 font-medium line-clamp-2">{row.name}</p>
                       <p className={`text-xs ${row.status === 'suggested' ? 'text-amber-300' : 'text-stone-500'} line-clamp-2`}>{rowDetail(row)}</p>
                     </div>
                     {selectable && (
