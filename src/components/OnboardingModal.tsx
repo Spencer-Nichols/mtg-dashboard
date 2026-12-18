@@ -74,7 +74,7 @@ export const STEPS: Step[] = [
     title: 'Wishlist',
     nav: 'Wishlist',
     page: '/wishlist',
-    newIn: 11,
+    newIn: 12,
     description: "Cards you want but don't own yet. Add them and TapNTrack will track their price for you. When prices drop they'll appear in Drops.",
     detail: [
       'Add cards you\'re looking to acquire',
@@ -85,7 +85,7 @@ export const STEPS: Step[] = [
     callout: {
       label: 'NEW',
       title: 'Paste a whole list',
-      body: 'Tap Paste list next to the search box to add many cards at once. Paste from Moxfield, Arena or plain names, pick printings in the review, then add them in one go. Refresh, new lists and email price alerts now live in the ⋯ menu.',
+      body: 'Open the ⋯ menu to choose which list new cards go to, or tap Paste a list to add many cards at once. Paste from Moxfield, Arena or plain names, pick printings in the review, then add them in one go.',
     },
   },
   {

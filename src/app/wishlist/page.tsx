@@ -1438,6 +1438,32 @@ export default function WishlistPage() {
               <>
                 <div className="fixed inset-0 z-40 bg-black/60 sm:hidden" onClick={() => setManageOpen(false)} />
                 <div className="fixed inset-x-0 bottom-0 z-50 sm:absolute sm:inset-x-auto sm:bottom-auto sm:right-0 sm:top-full sm:mt-1 sm:w-72 bg-stone-900 border border-stone-700 rounded-t-2xl sm:rounded-xl shadow-2xl p-2 pb-8 sm:pb-2 flex flex-col">
+                  <p className="px-3 pt-1.5 pb-1 text-xs text-stone-500 uppercase tracking-wider">Add cards to</p>
+                  {[{ id: '', name: 'No list' }, ...lists].map(l => (
+                    <button
+                      key={l.id || 'none'}
+                      onClick={() => { setManageOpen(false); setNewListName(null); setAddListId(l.id); setAddMode('single') }}
+                      className={`h-12 sm:h-10 px-3 flex items-center gap-2 rounded-lg text-left text-sm text-stone-200 hover:bg-stone-800 transition-colors ${addListId === l.id ? 'bg-stone-800' : ''}`}
+                    >
+                      <span className="w-4 shrink-0 text-amber-400">{addListId === l.id ? '✓' : ''}</span>
+                      <span className="truncate">{l.name}</span>
+                    </button>
+                  ))}
+                  <button
+                    onClick={() => { setManageOpen(false); setAddMode('single'); setNewListName('') }}
+                    className="h-12 sm:h-10 px-3 flex items-center gap-2 rounded-lg text-left text-sm text-amber-300 hover:bg-stone-800 transition-colors"
+                  >
+                    <span className="w-4 shrink-0" />
+                    + New list…
+                  </button>
+                  <div className="h-px bg-stone-800 my-1.5 mx-1" />
+                  <button
+                    onClick={() => { setManageOpen(false); setBulkOpen(true) }}
+                    className="h-12 sm:h-10 px-3 rounded-lg text-left text-sm text-amber-300 hover:bg-stone-800 transition-colors"
+                  >
+                    Paste a list…
+                  </button>
+                  <div className="h-px bg-stone-800 my-1.5 mx-1" />
                   <button
                     onClick={() => { setManageOpen(false); startStream(true) }}
                     disabled={streaming}
@@ -1454,12 +1480,6 @@ export default function WishlistPage() {
                       {staleResetLoading ? 'Resetting…' : `Reset ${staleRows.length} stale cards`}
                     </button>
                   )}
-                  <button
-                    onClick={() => { setManageOpen(false); setAddMode('single'); setNewListName('') }}
-                    className="h-12 sm:h-10 px-3 rounded-lg text-left text-sm text-stone-200 hover:bg-stone-800 transition-colors"
-                  >
-                    + New list
-                  </button>
                   <div className="h-px bg-stone-800 my-1.5 mx-1" />
                   <p className="px-3 pt-1.5 pb-1 text-xs text-stone-500 uppercase tracking-wider">Email price alerts</p>
                   <label className="h-12 sm:h-10 px-3 flex items-center justify-between gap-3 text-sm text-stone-200 cursor-pointer">
@@ -1515,7 +1535,7 @@ export default function WishlistPage() {
                 onChange={e => handleAddInput(e.target.value)}
                 onKeyDown={e => { if (e.key === 'Enter' && !showDropdown) addCard(); if (e.key === 'Escape') setShowDropdown(false) }}
                 onFocus={() => addCandidates.length > 0 && setShowDropdown(true)}
-                placeholder="Add a card to wishlist..."
+                placeholder={`Add a card to ${lists.find(l => l.id === addListId)?.name ?? 'No list'}…`}
                 className="w-full h-11 bg-stone-900 border border-stone-700 rounded-lg px-4 text-base sm:text-sm text-stone-100 placeholder-stone-500 focus:outline-none focus:border-amber-600 transition-colors"
               />
             {showDropdown && addCandidates.length > 0 && (
@@ -1580,30 +1600,6 @@ export default function WishlistPage() {
               </div>
             )}
           </div>}
-          {addMode === 'single' && (
-            <div className="grid grid-cols-2 sm:flex gap-2 shrink-0">
-              <select
-                value={newListName != null ? '__new' : addListId}
-                onChange={e => {
-                  if (e.target.value === '__new') { setNewListName(''); return }
-                  setNewListName(null)
-                  setAddListId(e.target.value)
-                }}
-                aria-label="Add to"
-                className="w-full sm:w-44 h-11 bg-stone-900 border border-stone-700 rounded-lg px-2 text-base sm:text-sm text-stone-200 focus:outline-none focus:border-amber-600"
-              >
-                <option value="">Singles</option>
-                {lists.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
-                <option value="__new">+ New list…</option>
-              </select>
-              <button
-                onClick={() => setBulkOpen(true)}
-                className="h-11 px-4 rounded-lg text-sm font-semibold bg-amber-900/60 border border-amber-600 text-amber-300 hover:bg-amber-900 transition-colors"
-              >
-                Paste list
-              </button>
-            </div>
-          )}
         </div>
         {addMode === 'single' && newListName != null && (
           <div className="flex gap-2">
