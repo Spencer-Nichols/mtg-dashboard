@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from 'react'
 import PriceRefreshBar from '@/components/PriceRefreshBar'
 import WishlistBulkAdd, { type BulkAddResult } from '@/components/WishlistBulkAdd'
+import SelectChevron from '@/components/SelectChevron'
 
 function CardImage({ src, alt, className }: { src: string | null | undefined; alt: string; className: string }) {
   const [failed, setFailed] = useState(false)
@@ -1582,20 +1583,23 @@ export default function WishlistPage() {
           </div>}
           {addMode === 'single' && (
             <div className="grid grid-cols-2 sm:flex gap-2 shrink-0">
-              <select
-                value={newListName != null ? '__new' : addListId}
-                onChange={e => {
-                  if (e.target.value === '__new') { setNewListName(''); return }
-                  setNewListName(null)
-                  setAddListId(e.target.value)
-                }}
-                aria-label="Add to"
-                className="w-full sm:w-44 h-11 bg-stone-900 border border-stone-700 rounded-lg px-2 text-base sm:text-sm text-stone-200 focus:outline-none focus:border-amber-600"
-              >
-                <option value="">Singles</option>
-                {lists.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
-                <option value="__new">+ New list…</option>
-              </select>
+              <label className="relative w-full sm:w-48 h-11 flex items-center bg-stone-900 border border-stone-700 rounded-lg focus-within:border-amber-600 transition-colors">
+                <span className="pl-3 pr-1.5 text-xs text-stone-500 shrink-0 pointer-events-none">Add to</span>
+                <select
+                  value={newListName != null ? '__new' : addListId}
+                  onChange={e => {
+                    if (e.target.value === '__new') { setNewListName(''); return }
+                    setNewListName(null)
+                    setAddListId(e.target.value)
+                  }}
+                  className="appearance-none flex-1 min-w-0 h-full bg-transparent pr-8 text-base sm:text-sm text-stone-200 truncate focus:outline-none cursor-pointer"
+                >
+                  <option value="">No list</option>
+                  {lists.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
+                  <option value="__new">+ New list…</option>
+                </select>
+                <SelectChevron />
+              </label>
               <button
                 onClick={() => setBulkOpen(true)}
                 className="h-11 px-4 rounded-lg text-sm font-semibold bg-amber-900/60 border border-amber-600 text-amber-300 hover:bg-amber-900 transition-colors"

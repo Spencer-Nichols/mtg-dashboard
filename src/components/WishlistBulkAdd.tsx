@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import type { ResolvedRow } from '@/lib/wishlist-paste'
+import SelectChevron from '@/components/SelectChevron'
 
 type List = { id: string; name: string }
 type Printing = { scryfallId: string; name: string; setCode: string; setName: string; price: number | null; collectorNumber?: string; rarity?: string; imageUrl?: string | null }
@@ -43,7 +44,7 @@ export default function WishlistBulkAdd({ lists, defaultListId, onClose, onListC
   const lineCount = text.split(/\r?\n/).filter(l => l.trim() && !l.trim().startsWith('//')).length
   const checkedRows = rows.filter(r => r.checked)
   const checkedTotal = checkedRows.reduce((sum, r) => sum + (r.price ?? 0), 0)
-  const listLabel = listId === NEW_LIST ? (newListName.trim() || 'a new list') : (lists.find(l => l.id === listId)?.name ?? 'Singles')
+  const listLabel = listId === NEW_LIST ? (newListName.trim() || 'a new list') : (lists.find(l => l.id === listId)?.name ?? 'No list')
   const counts = rows.reduce<Record<string, number>>((acc, r) => ({ ...acc, [r.status]: (acc[r.status] ?? 0) + 1 }), {})
 
   async function review() {
@@ -170,26 +171,32 @@ export default function WishlistBulkAdd({ lists, defaultListId, onClose, onListC
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label className="flex flex-col gap-1.5 text-xs text-stone-400">
                 Add to
-                <select
-                  value={listId}
-                  onChange={e => setListId(e.target.value)}
-                  className="h-11 bg-stone-950 border border-stone-700 rounded-lg px-3 text-base sm:text-sm text-stone-200 focus:outline-none focus:border-amber-600"
-                >
-                  <option value="">Singles</option>
-                  {lists.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
-                  <option value={NEW_LIST}>+ New list…</option>
-                </select>
+                <span className="relative">
+                  <select
+                    value={listId}
+                    onChange={e => setListId(e.target.value)}
+                    className="appearance-none w-full h-11 bg-stone-950 border border-stone-700 rounded-lg pl-3 pr-9 text-base sm:text-sm text-stone-200 focus:outline-none focus:border-amber-600 cursor-pointer"
+                  >
+                    <option value="">No list</option>
+                    {lists.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
+                    <option value={NEW_LIST}>+ New list…</option>
+                  </select>
+                  <SelectChevron />
+                </span>
               </label>
               <label className="flex flex-col gap-1.5 text-xs text-stone-400">
                 Lines with no set code
-                <select
-                  value={printing}
-                  onChange={e => setPrinting(e.target.value as 'cheapest' | 'default')}
-                  className="h-11 bg-stone-950 border border-stone-700 rounded-lg px-3 text-base sm:text-sm text-stone-200 focus:outline-none focus:border-amber-600"
-                >
-                  <option value="cheapest">Cheapest printing</option>
-                  <option value="default">Scryfall default printing</option>
-                </select>
+                <span className="relative">
+                  <select
+                    value={printing}
+                    onChange={e => setPrinting(e.target.value as 'cheapest' | 'default')}
+                    className="appearance-none w-full h-11 bg-stone-950 border border-stone-700 rounded-lg pl-3 pr-9 text-base sm:text-sm text-stone-200 focus:outline-none focus:border-amber-600 cursor-pointer"
+                  >
+                    <option value="cheapest">Cheapest printing</option>
+                    <option value="default">Scryfall default printing</option>
+                  </select>
+                  <SelectChevron />
+                </span>
               </label>
             </div>
             {listId === NEW_LIST && (
