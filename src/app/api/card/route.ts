@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { fetchByName, fetchById, searchCards, searchPrintings } from '@/lib/scryfall'
+import { fetchByName, fetchById, searchAllPrintings, searchCards, searchPrintings, type ScryfallCard } from '@/lib/scryfall'
 import { createClient } from '@/lib/supabase/server'
 
 const HEADERS = { 'User-Agent': 'SpencerMTGDashboard/1.0' }
@@ -30,7 +30,15 @@ export async function GET(req: NextRequest) {
 
   // Printings mode — all printings of a specific card name
   if (req.nextUrl.searchParams.get('prints') === 'true') {
-    const cards = await searchPrintings(q)
+    const order = req.nextUrl.searchParams.get('order')
+    let cards: ScryfallCard[]
+    if (order === 'released' || order === 'usd') {
+      const all = await searchAllPrintings(q, order)
+      if (all == null) return NextResponse.json({ error: 'Scryfall did not answer. Try again.' }, { status: 502 })
+      cards = all
+    } else {
+      cards = await searchPrintings(q)
+    }
     return NextResponse.json(cards.map(c => ({
       scryfallId: c.id,
       name: c.name,

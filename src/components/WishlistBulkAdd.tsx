@@ -9,6 +9,7 @@ type Printing = { scryfallId: string; name: string; setCode: string; setName: st
 type ReviewRow = ResolvedRow & { checked: boolean }
 export type BulkAddResult = { added: { name: string; price: number | null; imageUrl: string | null }[]; skipped: string[]; limitReached: boolean }
 
+const PRINTINGS_PAGE = 20
 const NEW_LIST = '__new'
 const PLACEHOLDER = `1 Sol Ring (CMM) 410
 4x Lightning Bolt
@@ -39,7 +40,7 @@ export default function WishlistBulkAdd({ lists, defaultListId, onClose, onListC
   const [spotsLeft, setSpotsLeft] = useState(0)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [picker, setPicker] = useState<{ index: number; printings: Printing[] | null; sort: 'newest' | 'cheapest' } | null>(null)
+  const [picker, setPicker] = useState<{ index: number; printings: Printing[] | null; sort: 'newest' | 'cheapest'; failed: boolean; shown: number } | null>(null)
 
   const lineCount = text.split(/\r?\n/).filter(l => l.trim() && !l.trim().startsWith('//')).length
   const checkedRows = rows.filter(r => r.checked)
@@ -83,12 +84,20 @@ export default function WishlistBulkAdd({ lists, defaultListId, onClose, onListC
     setRows(prev => prev.map((r, i) => (i === index ? { ...r, checked: !r.checked } : r)))
   }
 
-  async function openPicker(index: number) {
-    setPicker({ index, printings: null, sort: 'newest' })
+  async function loadPrintings(index: number, sort: 'newest' | 'cheapest') {
+    setPicker({ index, printings: null, sort, failed: false, shown: PRINTINGS_PAGE })
     const name = rows[index].name.replace(/ \([^)]*\)$/, '')
-    const res = await fetch(`/api/card?q=${encodeURIComponent(name)}&prints=true`)
-    const data = res.ok ? await res.json() : []
-    setPicker(prev => (prev?.index === index ? { ...prev, printings: Array.isArray(data) ? data : [] } : prev))
+    const order = sort === 'cheapest' ? 'usd' : 'released'
+    let printings: Printing[] | null = null
+    try {
+      const res = await fetch(`/api/card?q=${encodeURIComponent(name)}&prints=true&order=${order}`)
+      const data = res.ok ? await res.json() : null
+      if (Array.isArray(data)) printings = data
+    } catch {
+      printings = null
+    }
+    if (printings == null) console.error(`[bulk add] printings for "${name}" failed to load`)
+    setPicker(prev => (prev?.index === index && prev.sort === sort ? { ...prev, printings: printings ?? [], failed: printings == null } : prev))
   }
 
   function pickPrinting(p: Printing) {
@@ -143,6 +152,7 @@ export default function WishlistBulkAdd({ lists, defaultListId, onClose, onListC
   const sortedPrintings = picker?.printings && picker.sort === 'cheapest'
     ? [...picker.printings].sort((a, b) => (a.price ?? Infinity) - (b.price ?? Infinity))
     : picker?.printings ?? null
+  const visiblePrintings = sortedPrintings?.slice(0, picker?.shown ?? PRINTINGS_PAGE) ?? null
   const canReview = lineCount > 0 && !(listId === NEW_LIST && !newListName.trim())
 
   return (
@@ -242,7 +252,7 @@ export default function WishlistBulkAdd({ lists, defaultListId, onClose, onListC
                       <p className={`text-xs ${row.status === 'suggested' ? 'text-amber-300' : 'text-stone-500'} line-clamp-2`}>{rowDetail(row)}</p>
                     </div>
                     {selectable && (
-                      <button onClick={() => openPicker(i)} className="shrink-0 h-11 px-2 text-xs text-stone-400 hover:text-amber-300 transition-colors">Change</button>
+                      <button onClick={() => loadPrintings(i, 'newest')} className="shrink-0 h-11 px-2 text-xs text-stone-400 hover:text-amber-300 transition-colors">Change</button>
                     )}
                     <span className="w-16 text-right font-mono text-sm text-green-400 shrink-0">{row.price != null ? `$${row.price.toFixed(2)}` : '—'}</span>
                   </li>
@@ -293,7 +303,7 @@ export default function WishlistBulkAdd({ lists, defaultListId, onClose, onListC
               {(['newest', 'cheapest'] as const).map(sort => (
                 <button
                   key={sort}
-                  onClick={() => setPicker(prev => (prev ? { ...prev, sort } : prev))}
+                  onClick={() => { if (sort !== picker.sort) loadPrintings(picker.index, sort) }}
                   className={`h-11 sm:h-9 px-4 rounded-full text-sm border transition-colors ${picker.sort === sort ? 'bg-amber-900/60 border-amber-600 text-amber-300' : 'border-stone-700 text-stone-400 hover:text-stone-200'}`}
                 >
                   {sort === 'newest' ? 'Newest' : 'Cheapest'}
@@ -301,13 +311,19 @@ export default function WishlistBulkAdd({ lists, defaultListId, onClose, onListC
               ))}
             </div>
             <div className="flex-1 overflow-y-auto p-4 sm:p-5">
-              {sortedPrintings == null ? (
+              {visiblePrintings == null ? (
                 <p className="text-stone-500 text-sm">Loading printings…</p>
-              ) : sortedPrintings.length === 0 ? (
+              ) : picker.failed ? (
+                <div className="flex items-center gap-3">
+                  <p className="text-red-400 text-sm">Couldn&apos;t load printings.</p>
+                  <button onClick={() => loadPrintings(picker.index, picker.sort)} className="h-11 sm:h-9 px-4 rounded-full text-sm border border-amber-600 text-amber-300 hover:bg-amber-900/60 transition-colors">Retry</button>
+                </div>
+              ) : visiblePrintings.length === 0 ? (
                 <p className="text-stone-500 text-sm">No printings found</p>
               ) : (
+                <>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                  {sortedPrintings.map(p => {
+                  {visiblePrintings.map(p => {
                     const current = p.scryfallId === rows[picker.index].scryfallId
                     return (
                       <button
@@ -325,6 +341,15 @@ export default function WishlistBulkAdd({ lists, defaultListId, onClose, onListC
                     )
                   })}
                 </div>
+                {(sortedPrintings?.length ?? 0) > visiblePrintings.length && (
+                  <button
+                    onClick={() => setPicker(prev => (prev ? { ...prev, shown: prev.shown + PRINTINGS_PAGE } : prev))}
+                    className="mt-4 w-full h-11 rounded-lg text-sm border border-stone-700 text-stone-300 hover:border-stone-500 transition-colors"
+                  >
+                    Show more ({(sortedPrintings?.length ?? 0) - visiblePrintings.length} left)
+                  </button>
+                )}
+                </>
               )}
             </div>
           </div>
