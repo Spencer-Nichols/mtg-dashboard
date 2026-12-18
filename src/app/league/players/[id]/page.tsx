@@ -15,6 +15,7 @@ import { CardImageGrid, CardViewToggle, useCardViewMode, useHoverPreview } from 
 
 type Player = NonNullable<ReturnType<typeof playerView>> & { binderImportEnabled: boolean }
 type Tab = 'main' | 'side'
+type SideSort = 'newest' | 'pulled'
 type TradeStart = { giveId?: string; getId?: string }
 
 const TYPE_GROUPS = ['Commander', 'Planeswalkers', 'Creatures', 'Sorceries', 'Instants', 'Enchantments', 'Artifacts', 'Battles', 'Lands', 'Other'] as const
@@ -35,6 +36,19 @@ function typeGroup(c: CardView): string {
 
 function money(n: number | null) {
   return n == null ? '—' : `$${n.toFixed(2)}`
+}
+
+// Pulls grouped by the day their pack was opened, newest night first.
+function byOpenedDay(cards: CardView[]) {
+  const pulls = cards
+    .filter(c => c.origin === 'pull')
+    .sort((a, b) => (b.openedAt ?? '').localeCompare(a.openedAt ?? ''))
+  const days = new Map<string, CardView[]>()
+  for (const c of pulls) {
+    const title = c.openedOn ? `Opened ${c.openedOn}` : 'Pulled'
+    days.set(title, [...(days.get(title) ?? []), c])
+  }
+  return [...days].map(([title, dayCards]) => ({ title, cards: stack(dayCards) }))
 }
 
 function stack(cards: CardView[]) {
@@ -61,6 +75,7 @@ export default function LeaguePlayerPage() {
   const [trade, setTrade] = useState<TradeStart | null>(null)
   const [offerSent, setOfferSent] = useState(false)
   const [interestBusy, setInterestBusy] = useState(false)
+  const [sideSort, setSideSort] = useState<SideSort>('newest')
 
   async function toggleInterest(cardId: string) {
     setInterestBusy(true)
@@ -110,7 +125,9 @@ export default function LeaguePlayerPage() {
       .map(g => ({ title: g, cards: stack(data.main.filter(c => typeGroup(c) === g)) }))
       .filter(g => g.cards.length > 0)
     : [
-      { title: 'Pulled', cards: stack(data.side.filter(c => c.origin === 'pull')) },
+      ...(sideSort === 'newest'
+        ? byOpenedDay(data.side)
+        : [{ title: 'Pulled', cards: stack(data.side.filter(c => c.origin === 'pull')) }]),
       { title: 'Precon · protected', cards: stack(data.side.filter(c => c.origin === 'precon')) },
     ].filter(g => g.cards.length > 0)
 
@@ -228,6 +245,21 @@ export default function LeaguePlayerPage() {
               Everything not in the main deck. Pulled cards can be taken by the Underdog Swap; precon cards are protected.
               {data.isOwner && data.seasonOpen && ' Tap a card to swap it into your deck.'}
             </p>
+          )}
+          {tab === 'side' && (
+            <div role="radiogroup" aria-label="Sort sideboard" className="flex gap-2">
+              {([['newest', 'Newest pulls'], ['pulled', 'A–Z']] as [SideSort, string][]).map(([value, label]) => (
+                <button
+                  key={value}
+                  role="radio"
+                  aria-checked={sideSort === value}
+                  onClick={() => setSideSort(value)}
+                  className={`min-h-11 px-3 rounded-lg text-sm font-semibold border transition-colors ${sideSort === value ? 'bg-amber-950/70 border-amber-700/70 text-amber-200' : 'border-stone-700 text-stone-300 hover:border-stone-500'}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           )}
           {groups.length === 0 && <p className="text-sm text-stone-500">Empty for now</p>}
           <div className={viewMode === 'list' ? 'flex flex-col gap-4 min-[1800px]:block min-[1800px]:columns-2 min-[1800px]:gap-6 min-[1800px]:[&>*]:break-inside-avoid min-[1800px]:[&>*]:mb-4' : 'flex flex-col gap-4'}>
