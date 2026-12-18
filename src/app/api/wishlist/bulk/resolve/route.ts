@@ -71,7 +71,8 @@ async function fuzzyLookup(name: string): Promise<ScryfallCard | null> {
 // Wishlist prices track the non-foil price, so "cheapest" means the lowest non-foil paper printing
 async function cheapestPrinting(card: ScryfallCard, setCode: string | null): Promise<ScryfallCard | null> {
   const exactName = card.name.replace(/"/g, '')
-  const query = `!"${exactName}" game:paper${setCode ? ` set:${setCode}` : ''}`
+  // The List (plst) reprints are often cheapest but rarely what someone means by "a copy"
+  const query = `!"${exactName}" game:paper -set:plst -is:oversized -border:gold${setCode ? ` set:${setCode}` : ''}`
   const url = `${BASE}/cards/search?` + new URLSearchParams({ q: query, unique: 'prints', order: 'usd', dir: 'asc' })
   const res = await fetch(url, { headers: HEADERS })
   if (!res.ok) return null
@@ -112,7 +113,9 @@ export async function POST(req: NextRequest) {
     suggestionsTried++
     await sleep(SCRYFALL_GAP_MS)
     const suggestion = await fuzzyLookup(p.name)
-    resolved.push({ pasted: p, card: suggestion, suggested: suggestion != null })
+    // The collection lookup misses some exact names (split cards like "Fire // Ice"); a fuzzy hit on the same name is not a guess
+    const isSameCard = suggestion != null && matches(suggestion, { ...p, setCode: null, collectorNumber: null })
+    resolved.push({ pasted: p, card: suggestion, suggested: suggestion != null && !isSameCard })
   }
 
   if (useCheapest) {
