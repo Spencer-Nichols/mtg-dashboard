@@ -38,6 +38,7 @@ export default function WishlistBulkAdd({ lists, defaultListId, onClose, onListC
   const [newListName, setNewListName] = useState('')
   const [rows, setRows] = useState<ReviewRow[]>([])
   const [spotsLeft, setSpotsLeft] = useState(0)
+  const [rateLimited, setRateLimited] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [picker, setPicker] = useState<{ index: number; printings: Printing[] | null; sort: 'newest' | 'cheapest'; failed: boolean; shown: number } | null>(null)
@@ -70,6 +71,7 @@ export default function WishlistBulkAdd({ lists, defaultListId, onClose, onListC
       return { ...r, checked }
     })
     setSpotsLeft(spots)
+    setRateLimited(data.rateLimited === true)
     setRows(next)
     setStep('review')
   }
@@ -229,6 +231,9 @@ export default function WishlistBulkAdd({ lists, defaultListId, onClose, onListC
               {counts.not_found > 0 && <span className="text-xs px-2.5 py-1 rounded-full bg-red-950/60 border border-red-900/60 text-red-300">{counts.not_found} not found</span>}
               {counts.duplicate > 0 && <span className="text-xs px-2.5 py-1 rounded-full bg-stone-800 border border-stone-700 text-stone-300">{counts.duplicate} already on wishlist</span>}
             </div>
+            {rateLimited && (
+              <p className="mx-4 sm:mx-5 mt-2 text-xs text-amber-300">Scryfall asked us to slow down, so some cards may show their default printing or as not found. Wait a minute and review again.</p>
+            )}
             <ul className="px-4 sm:px-5 py-2">
               {rows.map((row, i) => {
                 const selectable = row.scryfallId != null && row.status !== 'duplicate'
