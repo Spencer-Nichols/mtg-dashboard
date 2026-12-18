@@ -154,6 +154,29 @@ export async function searchPrintings(name: string): Promise<ScryfallCard[]> {
   }
 }
 
+// Returns null when Scryfall fails, so callers can tell an outage from a card with no printings
+export async function searchAllPrintings(name: string, order: 'released' | 'usd'): Promise<ScryfallCard[] | null> {
+  const url = `${BASE}/cards/search?` + new URLSearchParams({
+    q: `!"${name}"`,
+    unique: 'prints',
+    order,
+    dir: order === 'usd' ? 'asc' : 'desc',
+  })
+  try {
+    const res = await fetch(url, { headers: HEADERS })
+    if (res.status === 404) return []
+    if (!res.ok) {
+      console.error(`[scryfall] printings for "${name}" (${order}) failed: ${res.status}`)
+      return null
+    }
+    const data = await res.json()
+    return data?.data ?? []
+  } catch (err) {
+    console.error(`[scryfall] printings for "${name}" (${order}) threw:`, err)
+    return null
+  }
+}
+
 export type FoilType = 'none' | 'foil' | 'etched'
 
 export function getPrice(card: ScryfallCard, foil = false): number | null {
