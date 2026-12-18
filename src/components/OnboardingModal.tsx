@@ -74,7 +74,7 @@ export const STEPS: Step[] = [
     title: 'Wishlist',
     nav: 'Wishlist',
     page: '/wishlist',
-    newIn: 8,
+    newIn: 11,
     description: "Cards you want but don't own yet. Add them and TapNTrack will track their price for you. When prices drop they'll appear in Drops.",
     detail: [
       'Add cards you\'re looking to acquire',
@@ -84,8 +84,8 @@ export const STEPS: Step[] = [
     ],
     callout: {
       label: 'NEW',
-      title: 'Price Alerts for Singles',
-      body: 'Set a target price on any wishlisted card and get an email when it drops below it (or hits a new all-time low). Manage email alerts for both singles and sealed products from the Manage alerts dropdown.',
+      title: 'Paste a whole list',
+      body: 'Tap Paste list next to the search box to add many cards at once. Paste from Moxfield, Arena or plain names, pick printings in the review, then add them in one go. Refresh, new lists and email price alerts now live in the ⋯ menu.',
     },
   },
   {

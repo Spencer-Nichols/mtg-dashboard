@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react'
 import PriceRefreshBar from '@/components/PriceRefreshBar'
+import WishlistBulkAdd, { type BulkAddResult } from '@/components/WishlistBulkAdd'
 
 function CardImage({ src, alt, className }: { src: string | null | undefined; alt: string; className: string }) {
   const [failed, setFailed] = useState(false)
@@ -647,6 +648,7 @@ export default function WishlistPage() {
   const [lists, setLists] = useState<{ id: string; name: string }[]>([])
   const [addListId, setAddListId] = useState<string>('')
   const [newListName, setNewListName] = useState<string | null>(null)
+  const [bulkOpen, setBulkOpen] = useState(false)
   const [openLists, setOpenLists] = useState<Set<string>>(new Set())
   const [deletingList, setDeletingList] = useState<{ id: string; name: string; count: number } | null>(null)
   const [results, setResults] = useState<Map<string, CardResult>>(new Map())
@@ -1205,6 +1207,23 @@ export default function WishlistPage() {
     setResults(prev => { const next = new Map(prev); next.delete(name); return next })
   }
 
+  function handleBulkAdded(result: BulkAddResult, listId: string | null) {
+    setBulkOpen(false)
+    const listName = lists.find(l => l.id === listId)?.name
+    const skippedNote = result.skipped.length > 0 ? ` · ${result.skipped.length} already on it` : ''
+    const limitNote = result.limitReached ? ' · wishlist is full' : ''
+    setAddStatus({ type: 'success', message: `Added ${result.added.length} cards${listName ? ` to ${listName}` : ''}${skippedNote}${limitNote}` })
+    setResults(prev => {
+      const next = new Map(prev)
+      for (const card of result.added) {
+        next.set(card.name, { displayName: card.name, snapshotPrice: card.price ?? 0, currentPrice: card.price ?? null, pct: 0, imageUrl: card.imageUrl })
+      }
+      return next
+    })
+    if (listId) setOpenLists(prev => new Set(prev).add(listId))
+    fetch('/api/wishlist').then(r => r.json()).then(d => { if (Array.isArray(d)) setSingles(d) })
+  }
+
   async function createList() {
     const name = newListName?.trim()
     if (!name) return
@@ -1397,113 +1416,197 @@ export default function WishlistPage() {
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6 flex-wrap gap-4">
-        <div>
+      <div className="flex items-center justify-between mb-4 gap-3">
+        <div className="min-w-0">
           <h1 className="text-2xl font-bold text-stone-100">Wishlist</h1>
-          <p className="text-sm text-stone-500 mt-1">{singles.length} / 100 cards · {sealedItems.length} / 50 sealed</p>
+          <p className="text-sm text-stone-500 mt-1">
+            {singles.length} / 100 cards · {sealedItems.length} / 50 sealed{lists.length > 0 && ` · ${lists.length} ${lists.length === 1 ? 'list' : 'lists'}`}
+          </p>
         </div>
-        <div className="flex flex-col sm:flex-row items-end sm:items-center gap-2 sm:gap-3">
-          {streaming
-            ? <PriceRefreshBar progress={progress} total={total} />
-            : <button
-                onClick={() => startStream(true)}
-                className="text-xs px-2.5 py-1 rounded-lg border border-stone-700 text-stone-500 hover:text-stone-300 hover:border-stone-500 transition-colors"
-              >
-                ↻ Refresh
-              </button>
-          }
-          {staleRows.length > 0 && !streaming && (
-            <button
-              onClick={() => resetStaleBaselines()}
-              disabled={staleResetLoading}
-              className="text-xs px-2.5 py-1 rounded-lg border border-stone-700 text-stone-500 hover:text-stone-300 hover:border-stone-500 transition-colors shrink-0 disabled:opacity-50"
-            >
-              {staleResetLoading ? 'Resetting…' : `Reset ${staleRows.length} stale cards`}
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Add inputs */}
-      <div className="flex flex-col gap-2 mb-6">
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex gap-1 bg-stone-900 border border-stone-700 rounded-lg p-1 w-fit">
-            <button
-              onClick={() => setAddMode('single')}
-              className={`px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${addMode === 'single' ? 'bg-stone-700 text-stone-100' : 'text-stone-500 hover:text-stone-300'}`}
-            >
-              Singles
-            </button>
-            <button
-              onClick={() => setAddMode('sealed')}
-              className={`px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${addMode === 'sealed' ? 'bg-stone-700 text-stone-100' : 'text-stone-500 hover:text-stone-300'}`}
-            >
-              Sealed product
-            </button>
-          </div>
+        <div className="flex items-center gap-2 shrink-0">
+          {streaming && <PriceRefreshBar progress={progress} total={total} />}
           <div className="relative" ref={manageDropdownRef}>
             <button
               onClick={() => setManageOpen(o => !o)}
-              className="flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-lg border border-stone-700 text-stone-400 hover:text-stone-200 hover:border-stone-500 transition-colors"
+              aria-label="More wishlist actions"
+              aria-expanded={manageOpen}
+              className={`w-11 h-11 flex items-center justify-center rounded-lg border text-xl leading-none transition-colors ${manageOpen ? 'border-amber-600 text-amber-300 bg-amber-900/60' : 'border-stone-700 text-stone-400 hover:text-stone-200 hover:border-stone-500'}`}
             >
-              Manage alerts <span className="text-xs text-stone-500">{manageOpen ? '▲' : '▼'}</span>
+              ⋯
             </button>
             {manageOpen && (
-              <div className="absolute z-40 top-full right-0 mt-1 w-72 bg-stone-900 border border-stone-700 rounded-xl shadow-2xl p-4 flex flex-col gap-3">
-                <p className="text-xs text-stone-500 uppercase tracking-wider">Email price alerts</p>
-                <div className="flex items-center gap-2.5">
+              <>
+                <div className="fixed inset-0 z-40 bg-black/60 sm:hidden" onClick={() => setManageOpen(false)} />
+                <div className="fixed inset-x-0 bottom-0 z-50 sm:absolute sm:inset-x-auto sm:bottom-auto sm:right-0 sm:top-full sm:mt-1 sm:w-72 bg-stone-900 border border-stone-700 rounded-t-2xl sm:rounded-xl shadow-2xl p-2 pb-8 sm:pb-2 flex flex-col">
                   <button
-                    onClick={toggleEmailAlerts}
-                    disabled={emailAlertsLoading}
-                    aria-pressed={emailAlertsEnabled}
-                    className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none disabled:opacity-50 ${emailAlertsEnabled ? 'bg-amber-600' : 'bg-stone-600'}`}
+                    onClick={() => { setManageOpen(false); startStream(true) }}
+                    disabled={streaming}
+                    className="h-12 sm:h-10 px-3 rounded-lg text-left text-sm text-stone-200 hover:bg-stone-800 disabled:opacity-50 transition-colors"
                   >
-                    <span className={`pointer-events-none inline-block h-4 w-4 rounded-full bg-white shadow transition-transform duration-200 ${emailAlertsEnabled ? 'translate-x-4' : 'translate-x-0'}`} />
+                    ↻ Refresh prices
                   </button>
-                  <span className="text-xs text-stone-400 select-none">Sealed products</span>
-                </div>
-                <div className="flex items-center gap-2.5">
+                  {staleRows.length > 0 && !streaming && (
+                    <button
+                      onClick={() => { setManageOpen(false); resetStaleBaselines() }}
+                      disabled={staleResetLoading}
+                      className="h-12 sm:h-10 px-3 rounded-lg text-left text-sm text-stone-200 hover:bg-stone-800 disabled:opacity-50 transition-colors"
+                    >
+                      {staleResetLoading ? 'Resetting…' : `Reset ${staleRows.length} stale cards`}
+                    </button>
+                  )}
                   <button
-                    onClick={toggleSinglesEmailAlerts}
-                    disabled={singlesEmailAlertsLoading}
-                    aria-pressed={singlesEmailAlertsEnabled}
-                    className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none disabled:opacity-50 ${singlesEmailAlertsEnabled ? 'bg-amber-600' : 'bg-stone-600'}`}
+                    onClick={() => { setManageOpen(false); setAddMode('single'); setNewListName('') }}
+                    className="h-12 sm:h-10 px-3 rounded-lg text-left text-sm text-stone-200 hover:bg-stone-800 transition-colors"
                   >
-                    <span className={`pointer-events-none inline-block h-4 w-4 rounded-full bg-white shadow transition-transform duration-200 ${singlesEmailAlertsEnabled ? 'translate-x-4' : 'translate-x-0'}`} />
+                    + New list
                   </button>
-                  <span className="text-xs text-stone-400 select-none">Singles</span>
+                  <div className="h-px bg-stone-800 my-1.5 mx-1" />
+                  <p className="px-3 pt-1.5 pb-1 text-xs text-stone-500 uppercase tracking-wider">Email price alerts</p>
+                  <label className="h-12 sm:h-10 px-3 flex items-center justify-between gap-3 text-sm text-stone-200 cursor-pointer">
+                    Singles
+                    <button
+                      onClick={toggleSinglesEmailAlerts}
+                      disabled={singlesEmailAlertsLoading}
+                      aria-pressed={singlesEmailAlertsEnabled}
+                      className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none disabled:opacity-50 ${singlesEmailAlertsEnabled ? 'bg-amber-600' : 'bg-stone-600'}`}
+                    >
+                      <span className={`pointer-events-none inline-block h-4 w-4 rounded-full bg-white shadow transition-transform duration-200 ${singlesEmailAlertsEnabled ? 'translate-x-4' : 'translate-x-0'}`} />
+                    </button>
+                  </label>
+                  <label className="h-12 sm:h-10 px-3 flex items-center justify-between gap-3 text-sm text-stone-200 cursor-pointer">
+                    Sealed products
+                    <button
+                      onClick={toggleEmailAlerts}
+                      disabled={emailAlertsLoading}
+                      aria-pressed={emailAlertsEnabled}
+                      className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none disabled:opacity-50 ${emailAlertsEnabled ? 'bg-amber-600' : 'bg-stone-600'}`}
+                    >
+                      <span className={`pointer-events-none inline-block h-4 w-4 rounded-full bg-white shadow transition-transform duration-200 ${emailAlertsEnabled ? 'translate-x-4' : 'translate-x-0'}`} />
+                    </button>
+                  </label>
                 </div>
-              </div>
+              </>
             )}
           </div>
         </div>
-      {addMode === 'single' && <div className="relative" ref={addDropdownRef}>
-        <div className="flex gap-2">
-          <input
-            value={addQuery}
-            onChange={e => handleAddInput(e.target.value)}
-            onKeyDown={e => { if (e.key === 'Enter' && !showDropdown) addCard(); if (e.key === 'Escape') setShowDropdown(false) }}
-            onFocus={() => addCandidates.length > 0 && setShowDropdown(true)}
-            placeholder="Add a card to wishlist..."
-            className="flex-1 min-w-0 bg-stone-900 border border-stone-700 rounded-lg px-4 py-2.5 text-base sm:text-sm text-stone-100 placeholder-stone-500 focus:outline-none focus:border-amber-600 transition-colors"
-          />
-          <select
-            value={newListName != null ? '__new' : addListId}
-            onChange={e => {
-              if (e.target.value === '__new') { setNewListName(''); return }
-              setNewListName(null)
-              setAddListId(e.target.value)
-            }}
-            aria-label="Add to"
-            className="w-32 sm:w-44 shrink-0 bg-stone-900 border border-stone-700 rounded-lg px-2 py-2.5 text-base sm:text-sm text-stone-200 focus:outline-none focus:border-amber-600"
-          >
-            <option value="">Singles</option>
-            {lists.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
-            <option value="__new">+ New list…</option>
-          </select>
+      </div>
+
+      {/* Add row */}
+      <div className="flex flex-col gap-2 mb-6">
+        <div className="flex flex-col sm:flex-row gap-2">
+          <div className="flex bg-stone-900 border border-stone-700 rounded-lg p-1 shrink-0">
+            <button
+              onClick={() => setAddMode('single')}
+              className={`flex-1 sm:flex-none px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${addMode === 'single' ? 'bg-stone-700 text-stone-100' : 'text-stone-500 hover:text-stone-300'}`}
+            >
+              Card
+            </button>
+            <button
+              onClick={() => setAddMode('sealed')}
+              className={`flex-1 sm:flex-none px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${addMode === 'sealed' ? 'bg-stone-700 text-stone-100' : 'text-stone-500 hover:text-stone-300'}`}
+            >
+              Sealed
+            </button>
+          </div>
+          {addMode === 'single' && (
+            <div className="relative flex-1 min-w-0" ref={addDropdownRef}>
+              <input
+                value={addQuery}
+                onChange={e => handleAddInput(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter' && !showDropdown) addCard(); if (e.key === 'Escape') setShowDropdown(false) }}
+                onFocus={() => addCandidates.length > 0 && setShowDropdown(true)}
+                placeholder="Add a card to wishlist..."
+                className="w-full h-11 bg-stone-900 border border-stone-700 rounded-lg px-4 text-base sm:text-sm text-stone-100 placeholder-stone-500 focus:outline-none focus:border-amber-600 transition-colors"
+              />
+            {showDropdown && addCandidates.length > 0 && (
+              <div className="absolute z-40 top-full left-0 right-0 mt-1 bg-stone-900 border border-stone-700 rounded-xl overflow-hidden shadow-2xl">
+                {addCandidates.map(c => (
+                  <button
+                    key={`${c.name}-${c.setCode}`}
+                    onMouseDown={e => { e.preventDefault(); selectNameForPrinting(c.name) }}
+                    className="w-full flex items-center justify-between px-4 py-2.5 hover:bg-stone-800 transition-colors border-b border-stone-800 last:border-0 text-left"
+                  >
+                    <div>
+                      <p className="text-stone-200 text-sm font-medium truncate min-w-0">{c.name}</p>
+                      <p className="text-stone-500 text-xs">{c.type_line}</p>
+                    </div>
+                    {c.price && <span className="text-green-400 font-mono text-sm ml-4">${c.price.toFixed(2)}</span>}
+                  </button>
+                ))}
+              </div>
+            )}
+            </div>
+          )}
+          {addMode === 'sealed' && <div id="wishlist-sealed-add" className="relative flex-1 min-w-0" ref={sealedDropdownRef}>
+            <input
+              value={sealedQuery}
+              onChange={e => { setSealedQuery(e.target.value); setSealedShowDropdown(true) }}
+              onFocus={() => { loadSealedGroups(); setSealedShowDropdown(true) }}
+              onKeyDown={e => { if (e.key === 'Escape') { setSealedShowDropdown(false); setSealedQuery('') } }}
+              placeholder="Search sets to add sealed product…"
+              className="w-full h-11 bg-stone-900 border border-stone-700 rounded-lg px-4 text-base sm:text-sm text-stone-100 placeholder-stone-500 focus:outline-none focus:border-amber-600 transition-colors"
+            />
+            {sealedShowDropdown && (
+              <div id="wishlist-sealed-dropdown" className="absolute z-40 top-full left-0 right-0 mt-1 bg-stone-900 border border-stone-700 rounded-xl overflow-hidden shadow-2xl max-h-72 overflow-y-auto">
+                {!sealedGroupsLoaded ? (
+                  <p className="text-stone-600 text-sm px-4 py-3">Loading sets…</p>
+                ) : (() => {
+                  const filtered = sealedQuery.trim()
+                    ? (() => {
+                        const tokens = sealedQuery.toLowerCase().trim().split(/\s+/)
+                        return sealedGroups.filter(g => {
+                          const haystack = g.name.toLowerCase()
+                          // "deck" matches commander groups since commander decks are the product type
+                          return tokens.every(t => t === 'deck' ? haystack.includes('commander') : haystack.includes(t))
+                        })
+                      })()
+                    : sealedGroups.slice(0, 30)
+                  return filtered.length === 0 ? (
+                    <p className="text-stone-600 text-sm px-4 py-3">No sets found</p>
+                  ) : filtered.map(g => (
+                    <button
+                      key={g.groupId}
+                      onMouseDown={e => { e.preventDefault(); selectSealedGroup(g) }}
+                      className="w-full flex items-center justify-between gap-3 px-4 py-3 hover:bg-stone-800 border-b border-stone-800 last:border-0 text-left transition-colors"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-stone-200 text-sm truncate">{g.name}</p>
+                        {g.abbreviation && <p className="text-stone-600 text-xs">{g.abbreviation.toUpperCase()}</p>}
+                      </div>
+                      <span className="text-stone-600 text-xs shrink-0">{new Date(g.publishedOn).getFullYear()}</span>
+                    </button>
+                  ))
+                })()}
+              </div>
+            )}
+          </div>}
+          {addMode === 'single' && (
+            <div className="grid grid-cols-2 sm:flex gap-2 shrink-0">
+              <select
+                value={newListName != null ? '__new' : addListId}
+                onChange={e => {
+                  if (e.target.value === '__new') { setNewListName(''); return }
+                  setNewListName(null)
+                  setAddListId(e.target.value)
+                }}
+                aria-label="Add to"
+                className="w-full sm:w-44 h-11 bg-stone-900 border border-stone-700 rounded-lg px-2 text-base sm:text-sm text-stone-200 focus:outline-none focus:border-amber-600"
+              >
+                <option value="">Singles</option>
+                {lists.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
+                <option value="__new">+ New list…</option>
+              </select>
+              <button
+                onClick={() => setBulkOpen(true)}
+                className="h-11 px-4 rounded-lg text-sm font-semibold bg-amber-900/60 border border-amber-600 text-amber-300 hover:bg-amber-900 transition-colors"
+              >
+                Paste list
+              </button>
+            </div>
+          )}
         </div>
-        {newListName != null && (
-          <div className="flex gap-2 mt-2">
+        {addMode === 'single' && newListName != null && (
+          <div className="flex gap-2">
             <input
               autoFocus
               value={newListName}
@@ -1511,77 +1614,26 @@ export default function WishlistPage() {
               onKeyDown={e => { if (e.key === 'Enter') createList(); if (e.key === 'Escape') setNewListName(null) }}
               maxLength={60}
               placeholder="List name, e.g. Atraxa retool"
-              className="flex-1 min-w-0 bg-stone-900 border border-stone-700 rounded-lg px-4 py-2.5 text-base sm:text-sm text-stone-100 placeholder-stone-500 focus:outline-none focus:border-amber-600"
+              className="flex-1 min-w-0 bg-stone-900 border border-stone-700 rounded-lg px-4 h-11 text-base sm:text-sm text-stone-100 placeholder-stone-500 focus:outline-none focus:border-amber-600"
             />
             <button onClick={createList} disabled={!newListName.trim()} className="px-4 rounded-lg text-sm font-medium bg-amber-950/60 border border-amber-700/50 text-amber-200 hover:bg-amber-900/60 disabled:opacity-50 transition-colors">Create</button>
             <button onClick={() => setNewListName(null)} className="px-3 rounded-lg text-sm text-stone-400 hover:text-stone-200 transition-colors">Cancel</button>
           </div>
         )}
-        {showDropdown && addCandidates.length > 0 && (
-          <div className="absolute z-40 top-full left-0 right-12 mt-1 bg-stone-900 border border-stone-700 rounded-xl overflow-hidden shadow-2xl">
-            {addCandidates.map(c => (
-              <button
-                key={`${c.name}-${c.setCode}`}
-                onMouseDown={e => { e.preventDefault(); selectNameForPrinting(c.name) }}
-                className="w-full flex items-center justify-between px-4 py-2.5 hover:bg-stone-800 transition-colors border-b border-stone-800 last:border-0 text-left"
-              >
-                <div>
-                  <p className="text-stone-200 text-sm font-medium truncate min-w-0">{c.name}</p>
-                  <p className="text-stone-500 text-xs">{c.type_line}</p>
-                </div>
-                {c.price && <span className="text-green-400 font-mono text-sm ml-4">${c.price.toFixed(2)}</span>}
-              </button>
-            ))}
-          </div>
-        )}
       </div>
 
-      }
-      {addMode === 'sealed' && <div id="wishlist-sealed-add" className="relative" ref={sealedDropdownRef}>
-        <input
-          value={sealedQuery}
-          onChange={e => { setSealedQuery(e.target.value); setSealedShowDropdown(true) }}
-          onFocus={() => { loadSealedGroups(); setSealedShowDropdown(true) }}
-          onKeyDown={e => { if (e.key === 'Escape') { setSealedShowDropdown(false); setSealedQuery('') } }}
-          placeholder="Search sets to add sealed product…"
-          className="w-full bg-stone-900 border border-stone-700 rounded-lg px-4 py-2.5 text-base sm:text-sm text-stone-100 placeholder-stone-500 focus:outline-none focus:border-amber-600 transition-colors"
+      {bulkOpen && (
+        <WishlistBulkAdd
+          lists={lists}
+          defaultListId={addListId}
+          onClose={() => setBulkOpen(false)}
+          onListCreated={list => {
+            setLists(prev => [...prev, list])
+            setOpenLists(prev => new Set(prev).add(list.id))
+          }}
+          onAdded={handleBulkAdded}
         />
-        {sealedShowDropdown && (
-          <div id="wishlist-sealed-dropdown" className="absolute z-40 top-full left-0 right-0 mt-1 bg-stone-900 border border-stone-700 rounded-xl overflow-hidden shadow-2xl max-h-72 overflow-y-auto">
-            {!sealedGroupsLoaded ? (
-              <p className="text-stone-600 text-sm px-4 py-3">Loading sets…</p>
-            ) : (() => {
-              const filtered = sealedQuery.trim()
-                ? (() => {
-                    const tokens = sealedQuery.toLowerCase().trim().split(/\s+/)
-                    return sealedGroups.filter(g => {
-                      const haystack = g.name.toLowerCase()
-                      // "deck" matches commander groups since commander decks are the product type
-                      return tokens.every(t => t === 'deck' ? haystack.includes('commander') : haystack.includes(t))
-                    })
-                  })()
-                : sealedGroups.slice(0, 30)
-              return filtered.length === 0 ? (
-                <p className="text-stone-600 text-sm px-4 py-3">No sets found</p>
-              ) : filtered.map(g => (
-                <button
-                  key={g.groupId}
-                  onMouseDown={e => { e.preventDefault(); selectSealedGroup(g) }}
-                  className="w-full flex items-center justify-between gap-3 px-4 py-3 hover:bg-stone-800 border-b border-stone-800 last:border-0 text-left transition-colors"
-                >
-                  <div className="min-w-0">
-                    <p className="text-stone-200 text-sm truncate">{g.name}</p>
-                    {g.abbreviation && <p className="text-stone-600 text-xs">{g.abbreviation.toUpperCase()}</p>}
-                  </div>
-                  <span className="text-stone-600 text-xs shrink-0">{new Date(g.publishedOn).getFullYear()}</span>
-                </button>
-              ))
-            })()}
-          </div>
-        )}
-      </div>}
-
-      </div>
+      )}
 
       {/* Printing picker modal */}
       {printingModalOpen && addPrintingName && (
