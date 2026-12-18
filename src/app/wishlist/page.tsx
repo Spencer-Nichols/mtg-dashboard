@@ -113,10 +113,11 @@ function Sparkline({ values }: { values: number[] }) {
   )
 }
 
-function WishlistCard({ row, onDelete, onMoveToBinder, sparkline, isStale, isAtl, targetPrice, onSetTargetPrice }: {
+function WishlistCard({ row, onDelete, onMoveToBinder, onChangePrinting, sparkline, isStale, isAtl, targetPrice, onSetTargetPrice }: {
   row: CardResult
   onDelete: (name: string) => void
   onMoveToBinder: (name: string) => void
+  onChangePrinting: (name: string) => void
   sparkline?: number[]
   isStale?: boolean
   isAtl?: boolean
@@ -241,6 +242,12 @@ function WishlistCard({ row, onDelete, onMoveToBinder, sparkline, isStale, isAtl
             className="whitespace-nowrap text-xs px-3 py-1 rounded-full bg-stone-900/90 border-2 border-amber-700/50 text-amber-400 hover:bg-amber-900/40 transition-colors"
           >
             → Binder
+          </button>
+          <button
+            onClick={e => { e.preventDefault(); onChangePrinting(row.displayName) }}
+            className="whitespace-nowrap text-xs px-3 py-1 rounded-full bg-stone-900/90 border border-stone-600 text-stone-200 hover:bg-stone-800 transition-colors"
+          >
+            Printing
           </button>
           <button
             onClick={e => { e.preventDefault(); onDelete(row.displayName) }}
@@ -421,6 +428,12 @@ function WishlistCard({ row, onDelete, onMoveToBinder, sparkline, isStale, isAtl
               className="w-full px-4 py-3 rounded-xl text-sm font-medium bg-stone-800 border border-amber-700/50 text-amber-400 active:bg-stone-700 transition-colors"
             >
               → Move to Binder
+            </button>
+            <button
+              onClick={() => { saveMenuNote(); saveMenuAlert(); onChangePrinting(row.displayName); setShowMenu(false) }}
+              className="w-full px-4 py-3 rounded-xl text-sm font-medium bg-stone-800 border border-stone-700 text-stone-200 active:bg-stone-700 transition-colors"
+            >
+              Change printing
             </button>
             <button
               onClick={() => { onDelete(row.displayName); setShowMenu(false) }}
@@ -669,6 +682,7 @@ export default function WishlistPage() {
   const [addPrintings, setAddPrintings] = useState<Candidate[]>([])
   const [addPrintingName, setAddPrintingName] = useState<string | null>(null)
   const [printingModalOpen, setPrintingModalOpen] = useState(false)
+  const [changingPrintingOf, setChangingPrintingOf] = useState<string | null>(null)
   const [moveToBinderTarget, setMoveToBinderTarget] = useState<{ name: string; suggestedPrice: number | null } | null>(null)
   const [moveToBinderPriceInput, setMoveToBinderPriceInput] = useState('')
   const [moveToBinderSaving, setMoveToBinderSaving] = useState(false)
@@ -1136,6 +1150,49 @@ export default function WishlistPage() {
     }
   }
 
+  function openChangePrinting(cardName: string) {
+    const baseName = cardName.replace(/ \([^)]*\)$/, '')
+    setChangingPrintingOf(cardName)
+    selectNameForPrinting(baseName)
+  }
+
+  function closePrintingModal() {
+    setPrintingModalOpen(false)
+    setAddPrintings([])
+    setAddPrintingName(null)
+    setChangingPrintingOf(null)
+  }
+
+  async function changePrinting(oldName: string, scryfallId: string) {
+    closePrintingModal()
+    setAddStatus(null)
+    const res = await fetch('/api/wishlist/printing', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: oldName, scryfallId }),
+    })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) {
+      setAddStatus({ type: 'error', message: data.error ?? 'Could not change the printing' })
+      return
+    }
+    setAddStatus({ type: 'success', message: `Changed to ${data.name} (${String(data.setCode).toUpperCase()}) — $${data.price?.toFixed(2) ?? '?'}` })
+    setResults(prev => {
+      const next = new Map(prev)
+      const old = next.get(oldName)
+      next.delete(oldName)
+      next.set(data.name, { ...old, displayName: data.name, snapshotPrice: data.price ?? 0, currentPrice: data.price ?? null, pct: 0, imageUrl: data.imageUrl ?? null })
+      return next
+    })
+    setWishlistHistory(prev => {
+      const next = { ...prev }
+      delete next[oldName]
+      delete next[data.name]
+      return next
+    })
+    fetch('/api/wishlist').then(r => r.json()).then(d => { if (Array.isArray(d)) setSingles(d) })
+  }
+
   async function addCard(name = addQuery, setCode?: string, scryfallId?: string) {
     if (!name.trim()) return
     setAddLoading(true)
@@ -1394,6 +1451,7 @@ export default function WishlistPage() {
           row={row}
           onDelete={deleteCard}
           onMoveToBinder={requestMoveToBinder}
+          onChangePrinting={openChangePrinting}
           sparkline={wishlistHistory[row.displayName]?.map(h => h.price)}
           isStale={isStaleLoser(row) && (row.pct ?? 0) < -0.05}
           isAtl={isAtlWishlistCard(row.currentPrice, row.displayName, row.snapshotPrice, row.targetPrice)}
@@ -1635,14 +1693,14 @@ export default function WishlistPage() {
       {printingModalOpen && addPrintingName && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70"
-          onClick={e => { if (e.target === e.currentTarget) { setPrintingModalOpen(false); setAddPrintings([]); setAddPrintingName(null) } }}
-          onKeyDown={e => { if (e.key === 'Escape') { setPrintingModalOpen(false); setAddPrintings([]); setAddPrintingName(null) } }}
+          onClick={e => { if (e.target === e.currentTarget) closePrintingModal() }}
+          onKeyDown={e => { if (e.key === 'Escape') closePrintingModal() }}
         >
           <div className="bg-stone-900 border border-stone-700 rounded-2xl w-full max-w-3xl max-h-[85vh] flex flex-col shadow-2xl">
             <div className="flex items-center justify-between px-5 py-4 border-b border-stone-800 shrink-0">
-              <h2 className="text-stone-100 font-semibold truncate pr-4">{addPrintingName} — choose printing</h2>
+              <h2 className="text-stone-100 font-semibold truncate pr-4">{addPrintingName} — {changingPrintingOf ? 'change printing' : 'choose printing'}</h2>
               <button
-                onClick={() => { setPrintingModalOpen(false); setAddPrintings([]); setAddPrintingName(null) }}
+                onClick={closePrintingModal}
                 className="text-stone-500 hover:text-stone-300 transition-colors text-xl leading-none shrink-0"
               >✕</button>
             </div>
@@ -1654,7 +1712,7 @@ export default function WishlistPage() {
                   {addPrintings.map(c => (
                     <button
                       key={`${c.name}-${c.setCode}-${c.collectorNumber}`}
-                      onClick={() => addCard(c.name, c.setCode, c.scryfallId)}
+                      onClick={() => { if (!changingPrintingOf) addCard(c.name, c.setCode, c.scryfallId); else if (c.scryfallId) changePrinting(changingPrintingOf, c.scryfallId) }}
                       className="flex flex-col w-full rounded-xl border border-stone-700 hover:border-amber-600 transition-colors overflow-hidden text-left group"
                     >
                       <CardImage src={c.imageUrl} alt={c.name} className="w-full" />
