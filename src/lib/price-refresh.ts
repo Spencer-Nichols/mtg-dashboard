@@ -6,7 +6,9 @@ import { fetchTcgPlayerPrice } from '@/lib/tcgplayer'
 import { sendAlertEmail, type AlertItem } from '@/lib/email'
 
 const BATCH_SIZE = 75
-const BATCH_DELAY = 100
+// Scryfall allows 2 requests/second on /cards/collection; a 429 locks us out for up to 60s
+const BATCH_DELAY = 550
+const MAX_RATE_LIMIT_WAIT_MS = 90_000
 const CACHE_READ_CHUNK = 500
 
 const ATL_MIN_DELTA = 2
@@ -17,14 +19,12 @@ const URGENCY_DROP_PCT = 15
 
 type ScryfallIdentifier = { id: string } | { name: string; set?: string }
 
-async function fetchCollection(identifiers: ScryfallIdentifier[]): Promise<{ data: ScryfallCard[]; not_found: ScryfallIdentifier[] }> {
-  const res = await fetch('https://api.scryfall.com/cards/collection', {
+function postCollection(identifiers: ScryfallIdentifier[]): Promise<Response> {
+  return fetch('https://api.scryfall.com/cards/collection', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'User-Agent': 'SpencerMTGDashboard/1.0' },
     body: JSON.stringify({ identifiers }),
   })
-  if (!res.ok) return { data: [], not_found: identifiers }
-  return res.json()
 }
 
 export interface RefreshResult {
@@ -41,7 +41,7 @@ export async function refreshAllPrices(): Promise<RefreshResult> {
   const supabase = createServiceClient()
 
   const [{ data: binderRows }, { data: wishlistRows }] = await Promise.all([
-    supabase.from('binder_cards').select('user_id, display_name, base_name, set_code, scryfall_id, foil_type, snapshot_price'),
+    supabase.from('binder_cards').select('user_id, display_name, base_name, set_code, scryfall_id, foil_type, snapshot_price').order('created_at'),
     supabase.from('wishlist_singles').select('user_id, name, set_code, scryfall_id, tcgplayer_id, snapshot_price, target_price'),
   ])
 
@@ -73,12 +73,31 @@ export async function refreshAllPrices(): Promise<RefreshResult> {
   }
 
   let fetched = 0
+  let rateLimitWaitMs = 0
   const scryfallIdToTcgplayerId = new Map<string, number>()
 
   for (let i = 0; i < identifiers.length; i += BATCH_SIZE) {
     if (i > 0) await sleep(BATCH_DELAY)
     const batch = identifiers.slice(i, i + BATCH_SIZE)
-    const { data: cards } = await fetchCollection(batch)
+    const batchLabel = `batch ${i / BATCH_SIZE + 1}/${Math.ceil(identifiers.length / BATCH_SIZE)}`
+    let res = await postCollection(batch)
+    while (res.status === 429) {
+      const waitMs = (Number(res.headers.get('retry-after')) || 60) * 1000
+      if (rateLimitWaitMs + waitMs > MAX_RATE_LIMIT_WAIT_MS) break
+      console.warn(`[refresh-prices] Scryfall 429 on ${batchLabel}, retrying in ${waitMs / 1000}s`)
+      rateLimitWaitMs += waitMs
+      await sleep(waitMs)
+      res = await postCollection(batch)
+    }
+    if (res.status === 429) {
+      console.error(`[refresh-prices] still rate limited on ${batchLabel}; skipping the remaining batches`)
+      break
+    }
+    if (!res.ok) {
+      console.error(`[refresh-prices] Scryfall ${res.status} on ${batchLabel}; skipping it`)
+      continue
+    }
+    const { data: cards }: { data: ScryfallCard[] } = await res.json()
     const writes: Promise<void>[] = []
 
     for (const scryfallCard of cards) {
@@ -129,7 +148,8 @@ export async function refreshAllPrices(): Promise<RefreshResult> {
   // Calculate per-user binder totals and card history
   const userTotals = new Map<string, number>()
   const userCounts = new Map<string, number>()
-  const binderCardHistory: { user_id: string; display_name: string; date: string; price: number }[] = []
+  // Keyed by user and name: the same card in two printings would otherwise make Postgres reject the whole upsert
+  const binderCardHistory = new Map<string, { user_id: string; display_name: string; date: string; price: number }>()
   const now = new Date()
   const today = now.toISOString().split('T')[0]
   const bucket4h = String(Math.floor(now.getUTCHours() / 4) * 4).padStart(2, '0')
@@ -143,7 +163,7 @@ export async function refreshAllPrices(): Promise<RefreshResult> {
     const price = cachedPrice ?? row.snapshot_price ?? 0
     userTotals.set(row.user_id, (userTotals.get(row.user_id) ?? 0) + price)
     if (cachedPrice != null) {
-      binderCardHistory.push({ user_id: row.user_id, display_name: row.display_name, date: today, price: parseFloat(cachedPrice.toFixed(2)) })
+      binderCardHistory.set(`${row.user_id}|${row.display_name}`, { user_id: row.user_id, display_name: row.display_name, date: today, price: parseFloat(cachedPrice.toFixed(2)) })
     }
   }
 
@@ -172,8 +192,10 @@ export async function refreshAllPrices(): Promise<RefreshResult> {
   }
   console.log(`[refresh-prices] binder history done: ${userTotals.size} users, ${elapsed()}`)
 
-  if (binderCardHistory.length > 0) {
-    await supabase.from('binder_card_history').upsert(binderCardHistory, { onConflict: 'user_id,display_name,date' })
+  if (binderCardHistory.size > 0) {
+    const { error } = await supabase.from('binder_card_history').upsert([...binderCardHistory.values()], { onConflict: 'user_id,display_name,date' })
+    if (error) console.error('[refresh-prices] binder_card_history save failed:', error.message)
+    else console.log(`[refresh-prices] binder card history saved: ${binderCardHistory.size} cards, ${elapsed()}`)
   }
 
   // Fetch Manapool prices for all wishlisted cards and store in cache

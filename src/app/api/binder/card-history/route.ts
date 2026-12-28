@@ -6,19 +6,30 @@ async function getHistory(supabase: Awaited<ReturnType<typeof createClient>>, us
   since.setDate(since.getDate() - 14)
   const sinceStr = since.toISOString().split('T')[0]
 
-  const { data, error } = await supabase
-    .from('binder_card_history')
-    .select('display_name, date, price')
-    .eq('user_id', userId)
-    .gte('date', sinceStr)
-    .order('date')
-    .limit(10000)
+  // Two weeks of a large collection is over Supabase's 10k row cap, so read it in pages
+  const PAGE_SIZE = 5000
+  const rows: { display_name: string; date: string; price: number }[] = []
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await supabase
+      .from('binder_card_history')
+      .select('display_name, date, price')
+      .eq('user_id', userId)
+      .gte('date', sinceStr)
+      .order('date')
+      .order('display_name')
+      .range(from, from + PAGE_SIZE - 1)
 
-  if (error) return null
+    if (error) {
+      console.error('[binder/card-history] load failed:', error.message)
+      return null
+    }
+    rows.push(...data)
+    if (data.length < PAGE_SIZE) break
+  }
 
   // Deduplicate to 1 entry per card per calendar day (last write wins, data is ordered ASC)
   const byDay: Record<string, Map<string, number>> = {}
-  for (const row of data ?? []) {
+  for (const row of rows) {
     const day = row.date.split('T')[0]
     if (!byDay[row.display_name]) byDay[row.display_name] = new Map()
     byDay[row.display_name].set(day, row.price)
