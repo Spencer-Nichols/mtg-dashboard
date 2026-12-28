@@ -79,6 +79,18 @@ export async function getCronTimestamp(): Promise<number | null> {
   return redis.get<number>(CRON_TIMESTAMP_KEY)
 }
 
+const CRON_ALERT_KEY = 'cron:alert_sent'
+// Just under a day, so the cap has expired by the same run tomorrow
+const CRON_ALERT_TTL = 23 * 60 * 60
+
+export async function cronAlertSentRecently(): Promise<boolean> {
+  return (await redis.get(CRON_ALERT_KEY)) != null
+}
+
+export async function markCronAlertSent() {
+  await redis.set(CRON_ALERT_KEY, Date.now(), { ex: CRON_ALERT_TTL })
+}
+
 const SEALED_CRON_TIMESTAMP_KEY = 'cron:sealed_last_run'
 
 export async function setSealedCronTimestamp() {

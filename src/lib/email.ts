@@ -218,3 +218,18 @@ export async function sendProxyAccessEmail(to: string) {
     }, { eyebrow: 'TapNTrack Proxies', footer: null }),
   })
 }
+
+export async function sendCronFailureEmail(to: string, problems: string[]) {
+  const { error } = await resend.emails.send({
+    from: 'TapNTrack <noreply@tapntrack.app>',
+    to,
+    subject: 'TapNTrack price update had a problem',
+    html: leagueEmailHtml({
+      heading: 'The price update had a problem',
+      lines: [...problems, 'It tries again every 8 hours. You get at most one of these emails a day.'],
+      ctaLabel: 'Open Collection',
+      ctaPath: '/collection',
+    }, { eyebrow: 'TapNTrack Admin', footer: null }),
+  })
+  if (error) throw new Error(error.message)
+}

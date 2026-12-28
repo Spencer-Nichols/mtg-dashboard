@@ -33,17 +33,24 @@ export interface RefreshResult {
   uniqueCards: number
   fetched: number
   usersUpdated: number
+  problems: string[]
 }
 
 export async function refreshAllPrices(): Promise<RefreshResult> {
   const started = Date.now()
   const elapsed = () => `${((Date.now() - started) / 1000).toFixed(1)}s`
   const supabase = createServiceClient()
+  const problems: string[] = []
 
-  const [{ data: binderRows }, { data: wishlistRows }] = await Promise.all([
+  const [{ data: binderRows, error: binderError }, { data: wishlistRows, error: wishlistError }] = await Promise.all([
     supabase.from('binder_cards').select('user_id, display_name, base_name, set_code, scryfall_id, foil_type, snapshot_price').order('created_at'),
     supabase.from('wishlist_singles').select('user_id, name, set_code, scryfall_id, tcgplayer_id, snapshot_price, target_price'),
   ])
+
+  if (binderError || wishlistError) {
+    console.error('[refresh-prices] card load failed:', binderError?.message ?? wishlistError?.message)
+    problems.push('Some cards could not be loaded from the database, so their prices were not refreshed.')
+  }
 
   type CardRef = { baseName: string; setCode: string | null; scryfallId: string | null }
   const uniqueCards = new Map<string, CardRef>()
@@ -74,6 +81,7 @@ export async function refreshAllPrices(): Promise<RefreshResult> {
 
   let fetched = 0
   let rateLimitWaitMs = 0
+  let skippedCards = 0
   const scryfallIdToTcgplayerId = new Map<string, number>()
 
   for (let i = 0; i < identifiers.length; i += BATCH_SIZE) {
@@ -91,10 +99,12 @@ export async function refreshAllPrices(): Promise<RefreshResult> {
     }
     if (res.status === 429) {
       console.error(`[refresh-prices] still rate limited on ${batchLabel}; skipping the remaining batches`)
+      skippedCards += identifiers.length - i
       break
     }
     if (!res.ok) {
       console.error(`[refresh-prices] Scryfall ${res.status} on ${batchLabel}; skipping it`)
+      skippedCards += batch.length
       continue
     }
     const { data: cards }: { data: ScryfallCard[] } = await res.json()
@@ -125,6 +135,10 @@ export async function refreshAllPrices(): Promise<RefreshResult> {
     await Promise.all(writes)
   }
   console.log(`[refresh-prices] scryfall + cache writes done: ${fetched}/${identifiers.length} cards, ${elapsed()}`)
+
+  if (skippedCards > 0) {
+    problems.push(`${skippedCards} of ${identifiers.length} cards did not get a new price, because Scryfall refused or failed the lookup.`)
+  }
 
   const allKeys = [...uniqueCards.keys()]
   const cacheByKey = new Map<string, CacheEntry | null>()
@@ -194,8 +208,10 @@ export async function refreshAllPrices(): Promise<RefreshResult> {
 
   if (binderCardHistory.size > 0) {
     const { error } = await supabase.from('binder_card_history').upsert([...binderCardHistory.values()], { onConflict: 'user_id,display_name,date' })
-    if (error) console.error('[refresh-prices] binder_card_history save failed:', error.message)
-    else console.log(`[refresh-prices] binder card history saved: ${binderCardHistory.size} cards, ${elapsed()}`)
+    if (error) {
+      console.error('[refresh-prices] binder_card_history save failed:', error.message)
+      problems.push('Card price history could not be saved, so card charts are missing this update.')
+    } else console.log(`[refresh-prices] binder card history saved: ${binderCardHistory.size} cards, ${elapsed()}`)
   }
 
   // Fetch Manapool prices for all wishlisted cards and store in cache
@@ -361,5 +377,6 @@ export async function refreshAllPrices(): Promise<RefreshResult> {
     uniqueCards: uniqueCards.size,
     fetched,
     usersUpdated: userTotals.size,
+    problems,
   }
 }
