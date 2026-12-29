@@ -4,6 +4,7 @@ import { getCachedMany, setCached, setManapoolPrice, getCachedPriceByFoilType, c
 import { fetchManapoolSinglePrices } from '@/lib/manapool'
 import { fetchTcgPlayerPrice } from '@/lib/tcgplayer'
 import { sendAlertEmail, type AlertItem } from '@/lib/email'
+import { saveCardPrices } from '@/lib/card-history'
 
 const BATCH_SIZE = 75
 // Scryfall allows 2 requests/second on /cards/collection; a 429 locks us out for up to 60s
@@ -207,9 +208,24 @@ export async function refreshAllPrices(): Promise<RefreshResult> {
   console.log(`[refresh-prices] binder history done: ${userTotals.size} users, ${elapsed()}`)
 
   if (binderCardHistory.size > 0) {
-    const { error } = await supabase.from('binder_card_history').upsert([...binderCardHistory.values()], { onConflict: 'user_id,display_name,date' })
-    if (error) {
-      console.error('[refresh-prices] binder_card_history save failed:', error.message)
+    const pricesByUser = new Map<string, Record<string, number>>()
+    for (const { user_id, display_name, price } of binderCardHistory.values()) {
+      const userPrices = pricesByUser.get(user_id) ?? {}
+      userPrices[display_name] = price
+      pricesByUser.set(user_id, userPrices)
+    }
+
+    const saveErrors: string[] = []
+    for (const [userId, prices] of pricesByUser) {
+      const error = await saveCardPrices(supabase, userId, today, prices)
+      if (error) saveErrors.push(`binder_card_prices for ${userId}: ${error.message}`)
+    }
+    // The old table is still written until binder_card_prices is proven
+    const { error: oldTableError } = await supabase.from('binder_card_history').upsert([...binderCardHistory.values()], { onConflict: 'user_id,display_name,date' })
+    if (oldTableError) saveErrors.push(`binder_card_history: ${oldTableError.message}`)
+
+    if (saveErrors.length > 0) {
+      console.error('[refresh-prices] card history save failed:', saveErrors.join('; '))
       problems.push('Card price history could not be saved, so card charts are missing this update.')
     } else console.log(`[refresh-prices] binder card history saved: ${binderCardHistory.size} cards, ${elapsed()}`)
   }
