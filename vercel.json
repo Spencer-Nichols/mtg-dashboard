@@ -5,6 +5,10 @@
       "schedule": "0 */8 * * *"
     },
     {
+      "path": "/api/cron/refresh-deck-ideas",
+      "schedule": "15 10 * * *"
+    },
+    {
       "path": "/api/cron/refresh-sealed",
       "schedule": "*/30 * * * *"
     },

@@ -6,7 +6,8 @@ import { createServiceClient } from '@/lib/supabase/service'
 const BASE = 'https://api.scryfall.com'
 const HEADERS = { 'User-Agent': 'SpencerMTGDashboard/1.0', Accept: 'application/json' }
 const BATCH_SIZE = 75
-const REQUEST_DELAY = 120
+// Scryfall allows 2 requests/second on search and collection; going over locks us out for 60s
+const REQUEST_DELAY = 550
 const MAX_SEARCH_PAGES = 4
 
 export const MAX_DECK_IDEAS = 3
