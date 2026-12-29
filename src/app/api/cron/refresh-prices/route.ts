@@ -2,15 +2,12 @@ import { NextRequest, NextResponse } from 'next/server'
 import { refreshAllPrices, type RefreshResult } from '@/lib/price-refresh'
 import { getCronTimestamp } from '@/lib/cache'
 import { alertAdminsOfCronProblems } from '@/lib/cron-alert'
-import { refreshDeckIdeaPrices } from '@/lib/deck-ideas'
 import { loadLeagueFromDb } from '@/lib/league/db'
 import { recordPullPrices } from '@/lib/league/prices'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
 
-// Deck ideas run first with a fixed budget so the slower binder/wishlist refresh can't starve them
-const DECK_IDEA_BUDGET_MS = 90_000
 // Runs are 8 hours apart, so a longer gap means the last one never reached the end
 const MISSED_RUN_MS = 9 * 60 * 60 * 1000
 
@@ -26,14 +23,6 @@ export async function GET(req: NextRequest) {
   if (lastFinished && started - lastFinished > MISSED_RUN_MS) {
     await alertAdminsOfCronProblems(['The previous price update did not finish.'])
   }
-
-  let deckIdeas = null
-  try {
-    deckIdeas = await refreshDeckIdeaPrices(started + DECK_IDEA_BUDGET_MS)
-  } catch (err) {
-    console.error('Deck idea price refresh failed:', err)
-  }
-  const deckIdeasElapsed = ((Date.now() - started) / 1000).toFixed(1)
 
   let leaguePulls = null
   try {
@@ -53,5 +42,5 @@ export async function GET(req: NextRequest) {
   await alertAdminsOfCronProblems(result.problems)
   const elapsed = ((Date.now() - started) / 1000).toFixed(1)
 
-  return NextResponse.json({ ok: true, elapsed: `${elapsed}s`, deckIdeasElapsed: `${deckIdeasElapsed}s`, ...result, deckIdeas, leaguePulls })
+  return NextResponse.json({ ok: true, elapsed: `${elapsed}s`, ...result, leaguePulls })
 }
