@@ -1,43 +1,23 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { loadCardPrices, saveCardPrices } from '@/lib/card-history'
 
 async function getHistory(supabase: Awaited<ReturnType<typeof createClient>>, userId: string) {
   const since = new Date()
   since.setDate(since.getDate() - 14)
-  const sinceStr = since.toISOString().split('T')[0]
 
-  // Two weeks of a large collection is over Supabase's 10k row cap, so read it in pages
-  const PAGE_SIZE = 5000
-  const rows: { display_name: string; date: string; price: number }[] = []
-  for (let from = 0; ; from += PAGE_SIZE) {
-    const { data, error } = await supabase
-      .from('binder_card_history')
-      .select('display_name, date, price')
-      .eq('user_id', userId)
-      .gte('date', sinceStr)
-      .order('date')
-      .order('display_name')
-      .range(from, from + PAGE_SIZE - 1)
-
-    if (error) {
-      console.error('[binder/card-history] load failed:', error.message)
-      return null
-    }
-    rows.push(...data)
-    if (data.length < PAGE_SIZE) break
-  }
-
-  // Deduplicate to 1 entry per card per calendar day (last write wins, data is ordered ASC)
-  const byDay: Record<string, Map<string, number>> = {}
-  for (const row of rows) {
-    const day = row.date.split('T')[0]
-    if (!byDay[row.display_name]) byDay[row.display_name] = new Map()
-    byDay[row.display_name].set(day, row.price)
+  let rows
+  try {
+    rows = await loadCardPrices(supabase, userId, since.toISOString().split('T')[0])
+  } catch (err) {
+    console.error('[binder/card-history]', err)
+    return null
   }
 
   const history: Record<string, Array<{ date: string; price: number }>> = {}
-  for (const [name, dayMap] of Object.entries(byDay)) {
-    history[name] = [...dayMap.entries()].map(([date, price]) => ({ date, price }))
+  for (const { display_name, date, price } of rows) {
+    history[display_name] ??= []
+    history[display_name].push({ date, price })
   }
   return history
 }
@@ -70,10 +50,13 @@ export async function POST(req: NextRequest) {
     price: parseFloat((price as number).toFixed(2)),
   }))
 
-  const { error } = await supabase
+  // The old table is still written until binder_card_prices is proven
+  const { error: oldTableError } = await supabase
     .from('binder_card_history')
     .upsert(rows, { onConflict: 'user_id,display_name,date' })
+  const newTableError = await saveCardPrices(supabase, user.id, today, Object.fromEntries(rows.map(r => [r.display_name, r.price])))
 
+  const error = oldTableError ?? newTableError
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
   const history = await getHistory(supabase, user.id)

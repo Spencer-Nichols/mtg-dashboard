@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/service'
+import { loadCardPrices } from '@/lib/card-history'
 import { getCached, getCachedPriceByFoilType, getCronTimestamp, cacheKey } from '@/lib/cache'
 
 export const dynamic = 'force-dynamic'
@@ -28,17 +29,15 @@ export async function GET() {
 
   const today = new Date().toISOString().split('T')[0]
   const fiveDaysAgo = new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
-  const { data: historyRows } = await supabase
-    .from('binder_card_history')
-    .select('display_name, date, price')
-    .eq('user_id', user.id)
-    .lt('date', today)
-    .gte('date', fiveDaysAgo)
-    .order('date', { ascending: false })
+  const historyRows = await loadCardPrices(supabase, user.id, fiveDaysAgo).catch(err => {
+    console.error('[highlights]', err)
+    return []
+  })
 
+  // Rows are oldest first, so each card ends up with its latest price before today
   const dailyBaselineMap = new Map<string, number>()
-  for (const row of historyRows ?? []) {
-    if (!dailyBaselineMap.has(row.display_name)) dailyBaselineMap.set(row.display_name, row.price)
+  for (const row of historyRows) {
+    if (row.date < today) dailyBaselineMap.set(row.display_name, row.price)
   }
 
   const MIN_DAILY_PCT = 2
